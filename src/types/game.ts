@@ -1,0 +1,148 @@
+export type RarityTier = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic'
+
+export type DinoDiet = 'herbivore' | 'carnivore'
+
+export type DinoFrame =
+  | 'crest'
+  | 'sprinter'
+  | 'tinyrex'
+  | 'trihorn'
+  | 'raptor'
+  | 'plates'
+  | 'ankylo'
+  | 'carno'
+  | 'longneck'
+  | 'trex'
+  | 'sail'
+  | 'claws'
+
+export type DinoSpecialFeature = 'none' | 'crown_spikes' | 'back_plates' | 'feathered_crest' | 'club_tail'
+
+export interface DinoSpecies {
+  id: string
+  name: string
+  rarity: RarityTier
+  stars: 1 | 2 | 3 | 4 | 5
+  diet: DinoDiet
+  minLevel: number
+  baseTicketValue: number
+  incubationSeconds: number
+  fact: string
+  frame: DinoFrame
+  primaryColor: string
+  secondaryColor: string
+  bellyColor: string
+  sizeScale: number
+}
+
+export interface EggSpeck {
+  nx: number
+  ny: number
+  r: number
+  color: string
+}
+
+export interface SpeckledEgg {
+  id: string
+  hiddenSpeciesId: string
+  specks: EggSpeck[]
+  caughtAt: number
+}
+
+export interface IncubatorSlot {
+  index: number
+  unlocked: boolean
+  buyCost: number
+  egg: SpeckledEgg | null
+  startedAtMs: number | null
+  durationMs: number
+  ready: boolean
+}
+
+export interface CustomDinoPaymentPreset {
+  id: string
+  label: string
+  ticketValue: number
+  badge: string
+}
+
+export interface CustomDinoConfig {
+  id: string
+  name: string
+  diet: DinoDiet
+  frame: DinoFrame
+  specialFeature: DinoSpecialFeature
+  primaryColor: string
+  secondaryColor: string
+  bellyColor: string
+  paymentPresetId: string
+  ticketValue: number
+  fact: string
+}
+
+export interface HatchedDino {
+  id: string
+  speciesId: string
+  customConfig?: CustomDinoConfig
+  pitIndex: number
+  hatchedAt: number
+  happyUntilMs: number
+}
+
+export type PlayerGender = 'boy' | 'girl'
+
+export type CosmeticHatId = 'safari' | 'snapback' | 'fedora' | 'tricera' | 'vip_tophat'
+
+export type CosmeticOutfitId = 'khaki' | 'camo' | 'labcoat' | 'volcano' | 'royal'
+
+export interface CosmeticItem<T extends string> {
+  id: T
+  name: string
+  cost: number
+  primaryColor: string
+  accentColor: string
+  badge: string
+}
+
+export interface NetTier {
+  level: number
+  name: string
+  cost: number
+  bonusCatchPct: number
+  handleColor: string
+  rimColor: string
+  meshColor: string
+}
+
+export interface GameSaveState {
+  hasChosenCharacter: boolean
+  playerGender: PlayerGender
+  equippedHat: CosmeticHatId
+  equippedOutfit: CosmeticOutfitId
+  unlockedHats: CosmeticHatId[]
+  unlockedOutfits: CosmeticOutfitId[]
+  money: number
+  xp: number
+  level: number
+  netLevel: number
+  eggInventory: SpeckledEgg[]
+  incubators: IncubatorSlot[]
+  dinos: HatchedDino[]
+  unlockedSpeciesIds: string[]
+  customDinos: CustomDinoConfig[]
+  totalVisitorsServed: number
+  totalEggsCaught: number
+  totalVipVisits: number
+}
+
+export type FeedbackType = 'bug' | 'idea'
+
+export interface FeedbackReport {
+  id: string
+  type: FeedbackType
+  whatHappened: string
+  whatDoing: string
+  note: string
+  createdAt: string
+  appVersion: string
+}

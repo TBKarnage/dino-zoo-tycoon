@@ -2,14 +2,15 @@
 
 A rounded-blocky 2.5D dinosaur zoo & egg-catching tycoon PWA built for iPad, phone, and desktop on `games.burks.pro`.
 
-## Gameplay Highlights
-- **Choose Your Zookeeper & Wardrobe:** Start as a Boy or Girl Ranger and preview/unlock hats & outfits live.
-- **Wild Egg Nesting Grounds & Upgradeable Nets:** Travel away from the park to catch mystery white eggs with randomized colored specks. Upgrade your net (Lv.1–Lv.5) to raise catch rates—higher-tier hidden dinosaurs are tougher to catch!
-- **3-Slot Egg Bag & Incubators:** Hold up to 3 waiting eggs when your incubators are full (automatically locks the Egg Area button at `3/3`), and buy up to 4 Incubator Pods.
-- **Price-is-Right Dino Shadow Wheel Cutscene:** When the top-screen alert announces an egg is ready, walk to the incubator to spin a pegged wheel showing **only dinosaur shadows**, revealing your dino and its **1–5 Star Rating** (**Common, Rare, Epic, Legendary, Mythic**).
-- **Sunken Fenced Exhibit Pits, Signs & Diet Feeding:** Read each dinosaur's signpost name & real paleontology fact, and toss **Veggies** to vegetarians or **Meat** to carnivores.
-- **Visitors, Container Feeders & VIP High Rollers:** Park guests pay per exhibit visited, guests carrying food containers pay extra to feed dinos, and rare **VIP** high rollers spend big while dropping cash bills from their pockets for you to pick up!
-- **Level-Scaled Egg Rarity & Custom Dino Lab:** Level 1 cannot find high-tier dinos like T-Rex; leveling up lowers Common odds (and at very high levels, lowers Rare odds). Unlocking all 12 species opens the **Custom Dino Lab** with preset visitor ticket options.
+## Gameplay Highlights (`v1.1.0`)
+- **Expanded Zookeeper Wardrobe:** Choose Boy or Girl Ranger, customize skin tone & hair color, and preview/unlock **10 outfits, 10 hats, and 6 backpacks & capes** live!
+- **2-Wing Spacious Dino Zoo & Purchasable Exhibits:** Expand across **🌿 West Wing — Herbivore Valley** and **🥩 East Wing — Carnivore Canyon** with **12 total exhibit pits** (2 starter pits + 10 purchasable plots).
+- **20 Dinosaur Species:** Hatch 10 Herbivores and 10 Carnivores across **Common, Rare, Epic, Legendary, and Mythic** tiers (including new species like Iguanodon, Coelophysis, Dilophosaurus, Pachycephalosaurus, Baryonyx, Allosaurus, Diplodocus, and Giganotosaurus).
+- **Dinosaur Hunger & Full Lock:** Dinosaurs gradually get hungry—toss **Veggies** to herbivores or **Meat** to carnivores to fill their hunger meter. Once dinos are full, feeding is locked until they work up an appetite again!
+- **Dedicated Hatchery Incubator Lab:** Walk into the gleaming science lab at the north end of the zoo (or tap **🧪 Hatchery Lab**) to warm eggs across up to **6 Lab Incubator Pods** and spin the *Price is Right*-style **Dino Shadow Wheel**.
+- **Randomized Wild Egg Nesting Grounds & Upgradeable Egg Bag:** Every visit to the Wild Egg Area procedurally randomizes the biome, foliage, and wild egg locations. Upgrade your net (Lv.1–Lv.5) and expand your Egg Inventory Bag from **3 up to 5 slots**!
+- **Balanced Visitors & VIP High Rollers:** Guests stroll at a balanced tycoon pace, container-carrying guests pay extra to feed hungry dinos, and rare **VIP** high rollers drop pocket cash as they walk.
+- **Custom Dino Creator Lab:** Unlocking all 20 species opens the Custom Dino Lab with preset visitor ticket options.
 
 ## Development
 
@@ -60,6 +61,6 @@ location /dino-zoo-tycoon/ {
   "title": "Dino Zoo Tycoon",
   "href": "/dino-zoo-tycoon/",
   "icon": "🦕",
-  "description": "Catch mystery speckled eggs with your net, spin the shadow wheel to hatch Common to Mythic blocky dinos, and welcome VIP visitors!"
+  "description": "Catch mystery speckled eggs in randomized wild grounds, hatch 20 rounded-blocky dinos in your Hatchery Lab, and expand Herbivore Valley & Carnivore Canyon!"
 }
 ```

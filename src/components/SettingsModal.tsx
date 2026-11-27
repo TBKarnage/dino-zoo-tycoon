@@ -247,7 +247,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="setting-toggle-row">
                 <div>
                   <strong>🧬 Sandbox Unlock All</strong>
-                  <p>Unlock all 12 Dino Species, Custom Dino Lab & Wardrobe items</p>
+                  <p>Unlock all 20 Dino Species, Custom Dino Lab &amp; all Wardrobe items</p>
                 </div>
                 <button
                   id="btn-toggle-sandbox"

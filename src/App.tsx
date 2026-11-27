@@ -6,11 +6,12 @@ import { SettingsModal } from './components/SettingsModal'
 import { UpgradeShopModal } from './components/UpgradeShopModal'
 import { ZooWorld } from './components/ZooWorld'
 import { type AppSettings } from './config/appDefaults'
-import { DINO_BY_ID, DINO_SPECIES, MAX_EGG_INVENTORY, RARITY_META } from './data/dinos'
+import { DINO_BY_ID, DINO_SPECIES, EXHIBIT_PLOTS, RARITY_META } from './data/dinos'
 import {
   addPlayerXp,
   choosePitForNewDino,
   createInitialSaveState,
+  drainDinoHunger,
   getXpForNextLevel,
   isCustomDinoLabUnlocked,
 } from './engine/progression'
@@ -50,13 +51,18 @@ export const App: React.FC = () => {
     setToastMsg(msg)
     setTimeout(() => {
       setToastMsg((cur) => (cur === msg ? null : cur))
-    }, 2800)
+    }, 3000)
   }, [])
 
   // Persist save state on change
   useEffect(() => {
     saveGameState(save)
   }, [save])
+
+  const hatchingEgg =
+    hatchingSlotIndex !== null ? save.incubators[hatchingSlotIndex]?.egg ?? null : null
+  const anyModalOpen =
+    !save.hasChosenCharacter || activeModal !== null || hatchingEgg !== null
 
   // Background Incubator Timer Tick (checks every 400ms for newly ready eggs!)
   useEffect(() => {
@@ -85,11 +91,32 @@ export const App: React.FC = () => {
     return () => window.clearInterval(interval)
   }, [])
 
-  const handleConfirmInitialCharacter = (gender: PlayerGender) => {
+  // Background Dinosaur Hunger Drain Tick (every 1s while actively playing)
+  useEffect(() => {
+    if (anyModalOpen) return
+    const interval = window.setInterval(() => {
+      setSave((prev) => {
+        if (prev.dinos.length === 0) return prev
+        return {
+          ...prev,
+          dinos: drainDinoHunger(prev.dinos, 1),
+        }
+      })
+    }, 1000)
+    return () => window.clearInterval(interval)
+  }, [anyModalOpen])
+
+  const handleConfirmInitialCharacter = (
+    gender: PlayerGender,
+    skinTone: string,
+    hairColor: string,
+  ) => {
     setSave((prev) => ({
       ...prev,
       hasChosenCharacter: true,
       playerGender: gender,
+      skinTone,
+      hairColor,
     }))
   }
 
@@ -123,7 +150,7 @@ export const App: React.FC = () => {
         incubators: nextIncubators,
       }
     })
-    showToast('🥚 Egg placed in Incubator! Watch for the hatch alert!')
+    showToast('🧪 Egg warming in Hatchery Lab! Watch for the hatch alert!')
   }
 
   const handleBuyIncubator = (slotIndex: number, cost: number) => {
@@ -139,7 +166,34 @@ export const App: React.FC = () => {
         ),
       }
     })
-    showToast(`🥚 Incubator Pod #${slotIndex + 1} unlocked!`)
+    showToast(`🧪 Lab Incubator Pod #${slotIndex + 1} unlocked!`)
+  }
+
+  const handleBuyExhibitPit = (pitIndex: number, cost: number) => {
+    const plot = EXHIBIT_PLOTS[pitIndex]
+    if (!plot) return
+    setSave((prev) => {
+      if (prev.unlockedPits.includes(pitIndex) || prev.money < cost) return prev
+      soundEngine.playCoin()
+      return {
+        ...prev,
+        money: prev.money - cost,
+        unlockedPits: [...prev.unlockedPits, pitIndex].sort((a, b) => a - b),
+      }
+    })
+    showToast(`🏞️ ${plot.name} is now open for dinosaurs!`)
+  }
+
+  const handleBuyEggBagSlot = (newMaxSlots: number, cost: number) => {
+    setSave((prev) => {
+      if (prev.maxEggSlots >= newMaxSlots || prev.money < cost) return prev
+      return {
+        ...prev,
+        money: prev.money - cost,
+        maxEggSlots: newMaxSlots,
+      }
+    })
+    showToast(`🎒 Egg Bag upgraded! You can now carry up to ${newMaxSlots} eggs!`)
   }
 
   const handleBuyNetUpgrade = (level: number, cost: number) => {
@@ -156,8 +210,8 @@ export const App: React.FC = () => {
 
   const handleEggCaught = useCallback((egg: SpeckledEgg) => {
     setSave((prev) => {
-      if (prev.eggInventory.length >= MAX_EGG_INVENTORY) return prev
-      const xpUpdate = addPlayerXp(prev.level, prev.xp, 18)
+      if (prev.eggInventory.length >= prev.maxEggSlots) return prev
+      const xpUpdate = addPlayerXp(prev.level, prev.xp, 16)
       return {
         ...prev,
         eggInventory: [...prev.eggInventory, egg],
@@ -178,13 +232,14 @@ export const App: React.FC = () => {
     setHatchingSlotIndex(null)
 
     setSave((prev) => {
-      const pitIndex = choosePitForNewDino(prev.dinos, species.id)
+      const pitIndex = choosePitForNewDino(prev.dinos, prev.unlockedPits, species.diet, species.id)
       const newDino: HatchedDino = {
         id: `dino_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         speciesId: species.id,
         pitIndex,
         hatchedAt: Date.now(),
-        happyUntilMs: Date.now() + 25000,
+        happyUntilMs: Date.now() + 20000,
+        hunger: 65, // Freshly hatched dinos are slightly hungry and ready for a treat!
       }
       const unlocked = prev.unlockedSpeciesIds.includes(species.id)
         ? prev.unlockedSpeciesIds
@@ -195,9 +250,7 @@ export const App: React.FC = () => {
       return {
         ...prev,
         incubators: prev.incubators.map((s) =>
-          s.index === slotIdx
-            ? { ...s, egg: null, startedAtMs: null, ready: false }
-            : s,
+          s.index === slotIdx ? { ...s, egg: null, startedAtMs: null, ready: false } : s,
         ),
         dinos: [...prev.dinos, newDino],
         unlockedSpeciesIds: unlocked,
@@ -205,20 +258,27 @@ export const App: React.FC = () => {
         xp: xpUpdate.xp,
       }
     })
-    showToast(`🦕 ${species.name} moved into Exhibit Pen! Visitors are on their way!`)
+    const wing = species.diet === 'herbivore' ? '🌿 Herbivore Valley' : '🥩 Carnivore Canyon'
+    showToast(`🦕 ${species.name} moved to ${wing}!`)
   }
 
   const handleCreateCustomDino = (customConfig: CustomDinoConfig) => {
     setActiveModal(null)
     setSave((prev) => {
-      const pitIndex = choosePitForNewDino(prev.dinos, customConfig.id)
+      const pitIndex = choosePitForNewDino(
+        prev.dinos,
+        prev.unlockedPits,
+        customConfig.diet,
+        customConfig.id,
+      )
       const newDino: HatchedDino = {
         id: `cdino_${Date.now().toString(36)}`,
         speciesId: 'parasaurolophus',
         customConfig,
         pitIndex,
         hatchedAt: Date.now(),
-        happyUntilMs: Date.now() + 35000,
+        happyUntilMs: Date.now() + 25000,
+        hunger: 65,
       }
       return {
         ...prev,
@@ -226,7 +286,8 @@ export const App: React.FC = () => {
         dinos: [...prev.dinos, newDino],
       }
     })
-    showToast(`🧬 Custom Dino ${customConfig.name} ($${customConfig.ticketValue}/visit) added to Pit!`)
+    const wing = customConfig.diet === 'herbivore' ? '🌿 Herbivore Valley' : '🥩 Carnivore Canyon'
+    showToast(`🧬 Custom Dino ${customConfig.name} added to ${wing}!`)
   }
 
   const handleEarnMoneyAndXp = useCallback(
@@ -246,20 +307,29 @@ export const App: React.FC = () => {
     [],
   )
 
-  const handleFeedPitResult = useCallback((pitIndex: number, success: boolean) => {
-    if (!success) return
-    setSave((prev) => {
-      const xpUpdate = addPlayerXp(prev.level, prev.xp, 12)
-      return {
-        ...prev,
-        level: xpUpdate.level,
-        xp: xpUpdate.xp,
-        dinos: prev.dinos.map((d) =>
-          d.pitIndex === pitIndex ? { ...d, happyUntilMs: Date.now() + 30000 } : d,
-        ),
-      }
-    })
-  }, [])
+  const handleFeedPitResult = useCallback(
+    (pitIndex: number, success: boolean, amount = 48) => {
+      if (!success) return
+      setSave((prev) => {
+        const xpUpdate = addPlayerXp(prev.level, prev.xp, amount >= 30 ? 10 : 3)
+        return {
+          ...prev,
+          level: xpUpdate.level,
+          xp: xpUpdate.xp,
+          dinos: prev.dinos.map((d) =>
+            d.pitIndex === pitIndex
+              ? {
+                  ...d,
+                  hunger: Math.min(100, d.hunger + amount),
+                  happyUntilMs: Date.now() + 24000,
+                }
+              : d,
+          ),
+        }
+      })
+    },
+    [],
+  )
 
   const handleUpdateSettings = (nextSettings: AppSettings) => {
     setSettings(nextSettings)
@@ -278,8 +348,6 @@ export const App: React.FC = () => {
     saveGameState(fresh)
   }
 
-  const hatchingEgg =
-    hatchingSlotIndex !== null ? save.incubators[hatchingSlotIndex]?.egg ?? null : null
   const xpNeeded = getXpForNextLevel(save.level)
   const xpPct = Math.min(100, Math.round((save.xp / xpNeeded) * 100))
   const customLabUnlocked = isCustomDinoLabUnlocked(
@@ -289,9 +357,6 @@ export const App: React.FC = () => {
   const discoveredCount = settings.sandboxUnlockAll
     ? DINO_SPECIES.length
     : save.unlockedSpeciesIds.length
-
-  const anyModalOpen =
-    !save.hasChosenCharacter || activeModal !== null || hatchingEgg !== null
 
   return (
     <div className="app-shell">
@@ -324,11 +389,11 @@ export const App: React.FC = () => {
           <div
             className="stat-pill egg-bag-pill"
             id="hud-egg-slots"
-            title="Egg Inventory Slots (Max 3 when incubators are busy)"
+            title={`Egg Inventory Slots (Upgradeable up to 5 in Shop!)`}
           >
             <span>🥚</span>
             <div className="egg-dots">
-              {[0, 1, 2].map((slotIdx) => {
+              {Array.from({ length: save.maxEggSlots }).map((_, slotIdx) => {
                 const hasEgg = slotIdx < save.eggInventory.length
                 return (
                   <span
@@ -339,7 +404,7 @@ export const App: React.FC = () => {
               })}
             </div>
             <span className="egg-count-label">
-              {save.eggInventory.length}/{MAX_EGG_INVENTORY}
+              {save.eggInventory.length}/{save.maxEggSlots}
             </span>
           </div>
         </div>
@@ -379,7 +444,7 @@ export const App: React.FC = () => {
                 setActiveModal('custom_lab')
               } else {
                 showToast(
-                  `🧬 Unlock every dinosaur (${discoveredCount}/${DINO_SPECIES.length}) to make Custom Dinos!`,
+                  `🧬 Unlock all ${DINO_SPECIES.length} dinosaurs (${discoveredCount}/${DINO_SPECIES.length}) to make Custom Dinos!`,
                 )
               }
             }}
@@ -405,7 +470,7 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Main Playable Park & Egg Hunt Canvas World */}
+      {/* Main Playable 2-Wing Park, Hatchery Lab & Randomized Wild Egg Grounds */}
       <main className="game-stage">
         <h1 className="sr-only">Dino Zoo Tycoon</h1>
         <ZooWorld
@@ -413,6 +478,7 @@ export const App: React.FC = () => {
           anyModalOpen={anyModalOpen}
           onPlaceEggInIncubator={handlePlaceEggInIncubator}
           onBuyIncubatorQuick={handleBuyIncubator}
+          onBuyExhibitPitQuick={handleBuyExhibitPit}
           onTriggerHatchCutscene={handleTriggerHatchCutscene}
           onEggCaught={handleEggCaught}
           onEarnMoneyAndXp={handleEarnMoneyAndXp}
@@ -426,7 +492,7 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Initial Boy / Girl Zookeeper Selection */}
+      {/* Initial Character Creator */}
       {!save.hasChosenCharacter && (
         <CharacterCreatorModal
           mode="initial"
@@ -449,18 +515,20 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Upgrade Shop & Dinopedia Modal */}
+      {/* Upgrade Shop, Exhibits, Egg Bag & 20-Species Dinopedia */}
       {activeModal === 'shop' && (
         <UpgradeShopModal
           save={save}
           sandboxUnlockAll={settings.sandboxUnlockAll}
           onBuyNetUpgrade={handleBuyNetUpgrade}
+          onBuyEggBagSlot={handleBuyEggBagSlot}
+          onBuyExhibitPit={handleBuyExhibitPit}
           onBuyIncubator={handleBuyIncubator}
           onClose={() => setActiveModal(null)}
         />
       )}
 
-      {/* Custom Dino Maker Lab Modal */}
+      {/* Custom Dino Maker Lab */}
       {activeModal === 'custom_lab' && customLabUnlocked && (
         <CustomDinoModal
           onCreateCustomDino={handleCreateCustomDino}
@@ -480,7 +548,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Price-is-Right Dino Shadow Wheel Hatching Cutscene */}
+      {/* Price-is-Right Dino Shadow Wheel Cutscene */}
       {hatchingEgg && (
         <HatchWheelModal egg={hatchingEgg} onCompleteHatch={handleCompleteHatch} />
       )}

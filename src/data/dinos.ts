@@ -1,4 +1,5 @@
 import type {
+  CosmeticAccessoryId,
   CosmeticHatId,
   CosmeticItem,
   CosmeticOutfitId,
@@ -6,6 +7,8 @@ import type {
   DinoFrame,
   DinoSpecialFeature,
   DinoSpecies,
+  EggBagUpgrade,
+  ExhibitPlotConfig,
   IncubatorSlot,
   NetTier,
   RarityTier,
@@ -28,7 +31,7 @@ export const RARITY_META: Record<
     color: '#10b981',
     bg: 'rgba(16, 185, 129, 0.16)',
     baseCatchPct: 78,
-    hatchXp: 35,
+    hatchXp: 32,
   },
   rare: {
     label: 'Rare',
@@ -36,7 +39,7 @@ export const RARITY_META: Record<
     color: '#3b82f6',
     bg: 'rgba(59, 130, 246, 0.18)',
     baseCatchPct: 58,
-    hatchXp: 65,
+    hatchXp: 60,
   },
   epic: {
     label: 'Epic',
@@ -44,7 +47,7 @@ export const RARITY_META: Record<
     color: '#a855f7',
     bg: 'rgba(168, 85, 247, 0.18)',
     baseCatchPct: 40,
-    hatchXp: 110,
+    hatchXp: 105,
   },
   legendary: {
     label: 'Legendary',
@@ -52,7 +55,7 @@ export const RARITY_META: Record<
     color: '#f59e0b',
     bg: 'rgba(245, 158, 11, 0.2)',
     baseCatchPct: 24,
-    hatchXp: 180,
+    hatchXp: 175,
   },
   mythic: {
     label: 'Mythic',
@@ -60,10 +63,11 @@ export const RARITY_META: Record<
     color: '#ef4444',
     bg: 'rgba(239, 68, 68, 0.22)',
     baseCatchPct: 14,
-    hatchXp: 280,
+    hatchXp: 260,
   },
 }
 
+/** 20 Rounded-Blocky Dinosaur Species (10 Herbivores + 10 Carnivores) */
 export const DINO_SPECIES: DinoSpecies[] = [
   // COMMON (1 Star) — Available right at Level 1
   {
@@ -73,7 +77,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 1,
     diet: 'herbivore',
     minLevel: 1,
-    baseTicketValue: 14,
+    baseTicketValue: 6,
     incubationSeconds: 12,
     fact: 'Its long hollow head crest worked like a giant trombone to honk messages to its herd!',
     frame: 'crest',
@@ -89,7 +93,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 1,
     diet: 'herbivore',
     minLevel: 1,
-    baseTicketValue: 15,
+    baseTicketValue: 6,
     incubationSeconds: 12,
     fact: 'Shaped like a giant speedy ostrich, Gallimimus could sprint up to 30 miles per hour!',
     frame: 'sprinter',
@@ -105,7 +109,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 1,
     diet: 'carnivore',
     minLevel: 1,
-    baseTicketValue: 16,
+    baseTicketValue: 7,
     incubationSeconds: 11,
     fact: 'About the size of a turkey, nimble little Compy chased fast lizards with sharp teeth!',
     frame: 'tinyrex',
@@ -113,6 +117,22 @@ export const DINO_SPECIES: DinoSpecies[] = [
     secondaryColor: '#4d7c0f',
     bellyColor: '#ecfccb',
     sizeScale: 0.82,
+  },
+  {
+    id: 'coelophysis',
+    name: 'Coelophysis',
+    rarity: 'common',
+    stars: 1,
+    diet: 'carnivore',
+    minLevel: 1,
+    baseTicketValue: 7,
+    incubationSeconds: 12,
+    fact: 'One of the earliest dinosaurs ever discovered—its hollow bones made it super light and quick!',
+    frame: 'coelophysis',
+    primaryColor: '#f97316',
+    secondaryColor: '#9a3412',
+    bellyColor: '#ffedd5',
+    sizeScale: 0.9,
   },
 
   // RARE (2 Stars)
@@ -123,7 +143,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 2,
     diet: 'herbivore',
     minLevel: 1,
-    baseTicketValue: 28,
+    baseTicketValue: 12,
     incubationSeconds: 15,
     fact: 'A Triceratops skull could grow over 8 feet long—nearly one-third of its entire body!',
     frame: 'trihorn',
@@ -139,7 +159,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 2,
     diet: 'carnivore',
     minLevel: 2,
-    baseTicketValue: 32,
+    baseTicketValue: 13,
     incubationSeconds: 16,
     fact: 'Real Velociraptors had feathers on their arms and a curved sickle claw on each foot!',
     frame: 'raptor',
@@ -155,7 +175,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 2,
     diet: 'herbivore',
     minLevel: 2,
-    baseTicketValue: 34,
+    baseTicketValue: 14,
     incubationSeconds: 16,
     fact: 'Despite being the size of a bus, Stegosaurus had a brain about the size of a walnut!',
     frame: 'plates',
@@ -163,6 +183,38 @@ export const DINO_SPECIES: DinoSpecies[] = [
     secondaryColor: '#f43f5e',
     bellyColor: '#ccfbf1',
     sizeScale: 1.1,
+  },
+  {
+    id: 'dilophosaurus',
+    name: 'Dilophosaurus',
+    rarity: 'rare',
+    stars: 2,
+    diet: 'carnivore',
+    minLevel: 2,
+    baseTicketValue: 14,
+    incubationSeconds: 16,
+    fact: 'Its name means "Two-Crested Lizard" because of the twin thin bone crests right on top of its head!',
+    frame: 'frill',
+    primaryColor: '#22c55e',
+    secondaryColor: '#facc15',
+    bellyColor: '#dcfce7',
+    sizeScale: 1.0,
+  },
+  {
+    id: 'pachycephalosaurus',
+    name: 'Pachycephalosaurus',
+    rarity: 'rare',
+    stars: 2,
+    diet: 'herbivore',
+    minLevel: 3,
+    baseTicketValue: 15,
+    incubationSeconds: 16,
+    fact: 'Its rounded skull dome was up to 10 inches of solid bone—like wearing a built-in crash helmet!',
+    frame: 'dome',
+    primaryColor: '#c084fc',
+    secondaryColor: '#7e22ce',
+    bellyColor: '#f3e8ff',
+    sizeScale: 0.98,
   },
 
   // EPIC (3 Stars)
@@ -173,7 +225,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 3,
     diet: 'herbivore',
     minLevel: 3,
-    baseTicketValue: 55,
+    baseTicketValue: 22,
     incubationSeconds: 18,
     fact: 'Built like a living tank, even its eyelids were armored with bony plates, plus a heavy tail club!',
     frame: 'ankylo',
@@ -183,13 +235,29 @@ export const DINO_SPECIES: DinoSpecies[] = [
     sizeScale: 1.08,
   },
   {
+    id: 'iguanodon',
+    name: 'Iguanodon',
+    rarity: 'epic',
+    stars: 3,
+    diet: 'herbivore',
+    minLevel: 3,
+    baseTicketValue: 23,
+    incubationSeconds: 18,
+    fact: 'Iguanodon had a giant bony thumb spike on each hand to crack open tough seeds and fend off predators!',
+    frame: 'iguanodon',
+    primaryColor: '#10b981',
+    secondaryColor: '#065f46',
+    bellyColor: '#d1fae5',
+    sizeScale: 1.08,
+  },
+  {
     id: 'carnotaurus',
     name: 'Carnotaurus',
     rarity: 'epic',
     stars: 3,
     diet: 'carnivore',
     minLevel: 4,
-    baseTicketValue: 64,
+    baseTicketValue: 25,
     incubationSeconds: 19,
     fact: 'Its name means "Meat-Eating Bull" because of the two chunky horns right above its eyes!',
     frame: 'carno',
@@ -197,6 +265,38 @@ export const DINO_SPECIES: DinoSpecies[] = [
     secondaryColor: '#9f1239',
     bellyColor: '#ffe4e6',
     sizeScale: 1.12,
+  },
+  {
+    id: 'baryonyx',
+    name: 'Baryonyx',
+    rarity: 'epic',
+    stars: 3,
+    diet: 'carnivore',
+    minLevel: 4,
+    baseTicketValue: 26,
+    incubationSeconds: 19,
+    fact: 'With a long crocodile-like snout and huge curved hand claws, Baryonyx loved scooping fish from rivers!',
+    frame: 'croc',
+    primaryColor: '#0ea5e9',
+    secondaryColor: '#0369a1',
+    bellyColor: '#e0f2fe',
+    sizeScale: 1.12,
+  },
+  {
+    id: 'allosaurus',
+    name: 'Allosaurus',
+    rarity: 'epic',
+    stars: 3,
+    diet: 'carnivore',
+    minLevel: 5,
+    baseTicketValue: 28,
+    incubationSeconds: 20,
+    fact: 'The top hunter of the Jurassic period, Allosaurus constantly grew brand-new serrated teeth!',
+    frame: 'allo',
+    primaryColor: '#ef4444',
+    secondaryColor: '#7f1d1d',
+    bellyColor: '#fee2e2',
+    sizeScale: 1.16,
   },
 
   // LEGENDARY (4 Stars) — High tier! Impossible at Level 1!
@@ -207,7 +307,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 4,
     diet: 'herbivore',
     minLevel: 5,
-    baseTicketValue: 105,
+    baseTicketValue: 40,
     incubationSeconds: 22,
     fact: 'Unlike most dinosaurs, its front legs were longer than its back legs so it could reach tall treetops!',
     frame: 'longneck',
@@ -217,13 +317,29 @@ export const DINO_SPECIES: DinoSpecies[] = [
     sizeScale: 1.24,
   },
   {
+    id: 'diplodocus',
+    name: 'Diplodocus',
+    rarity: 'legendary',
+    stars: 4,
+    diet: 'herbivore',
+    minLevel: 6,
+    baseTicketValue: 44,
+    incubationSeconds: 22,
+    fact: 'Stretching nearly 90 feet nose-to-tail, Diplodocus could crack its whip-like tail faster than sound!',
+    frame: 'whiplong',
+    primaryColor: '#4ade80',
+    secondaryColor: '#15803d',
+    bellyColor: '#dcfce7',
+    sizeScale: 1.22,
+  },
+  {
     id: 'trex',
     name: 'Tyrannosaurus Rex',
     rarity: 'legendary',
     stars: 4,
     diet: 'carnivore',
     minLevel: 6,
-    baseTicketValue: 130,
+    baseTicketValue: 48,
     incubationSeconds: 23,
     fact: 'T-Rex had the strongest bite of any land animal ever—strong enough to crunch solid bone!',
     frame: 'trex',
@@ -241,7 +357,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 5,
     diet: 'carnivore',
     minLevel: 7,
-    baseTicketValue: 195,
+    baseTicketValue: 72,
     incubationSeconds: 25,
     fact: 'With a 6-foot tall back sail and paddle tail, Spinosaurus was the first known swimming dinosaur!',
     frame: 'sail',
@@ -257,7 +373,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     stars: 5,
     diet: 'herbivore',
     minLevel: 8,
-    baseTicketValue: 215,
+    baseTicketValue: 76,
     incubationSeconds: 25,
     fact: 'It had 3-foot-long claws—the longest of any animal ever—yet used them peacefully to pull leafy branches!',
     frame: 'claws',
@@ -265,6 +381,22 @@ export const DINO_SPECIES: DinoSpecies[] = [
     secondaryColor: '#facc15',
     bellyColor: '#ccfbf1',
     sizeScale: 1.25,
+  },
+  {
+    id: 'giganotosaurus',
+    name: 'Giganotosaurus',
+    rarity: 'mythic',
+    stars: 5,
+    diet: 'carnivore',
+    minLevel: 8,
+    baseTicketValue: 82,
+    incubationSeconds: 26,
+    fact: 'Its name means "Giant Southern Lizard"—even longer than T-Rex with an enormous 6-foot-long skull!',
+    frame: 'giga',
+    primaryColor: '#dc2626',
+    secondaryColor: '#facc15',
+    bellyColor: '#fef2f2',
+    sizeScale: 1.3,
   },
 ]
 
@@ -297,7 +429,7 @@ export const NET_TIERS: NetTier[] = [
   {
     level: 2,
     name: 'Sturdy Woven Net',
-    cost: 90,
+    cost: 80,
     bonusCatchPct: 12,
     handleColor: '#065f46',
     rimColor: '#10b981',
@@ -306,7 +438,7 @@ export const NET_TIERS: NetTier[] = [
   {
     level: 3,
     name: 'Reinforced Silk Net',
-    cost: 240,
+    cost: 210,
     bonusCatchPct: 24,
     handleColor: '#1e40af',
     rimColor: '#3b82f6',
@@ -315,7 +447,7 @@ export const NET_TIERS: NetTier[] = [
   {
     level: 4,
     name: 'Carbon Ranger Net',
-    cost: 550,
+    cost: 460,
     bonusCatchPct: 36,
     handleColor: '#581c87',
     rimColor: '#a855f7',
@@ -324,7 +456,7 @@ export const NET_TIERS: NetTier[] = [
   {
     level: 5,
     name: 'Golden Master Net',
-    cost: 1200,
+    cost: 950,
     bonusCatchPct: 50,
     handleColor: '#78350f',
     rimColor: '#fbbf24',
@@ -334,29 +466,78 @@ export const NET_TIERS: NetTier[] = [
 
 export const INITIAL_INCUBATORS: IncubatorSlot[] = [
   { index: 0, unlocked: true, buyCost: 0, egg: null, startedAtMs: null, durationMs: 12000, ready: false },
-  { index: 1, unlocked: false, buyCost: 120, egg: null, startedAtMs: null, durationMs: 12000, ready: false },
-  { index: 2, unlocked: false, buyCost: 300, egg: null, startedAtMs: null, durationMs: 12000, ready: false },
-  { index: 3, unlocked: false, buyCost: 650, egg: null, startedAtMs: null, durationMs: 12000, ready: false },
+  { index: 1, unlocked: false, buyCost: 110, egg: null, startedAtMs: null, durationMs: 12000, ready: false },
+  { index: 2, unlocked: false, buyCost: 260, egg: null, startedAtMs: null, durationMs: 12000, ready: false },
+  { index: 3, unlocked: false, buyCost: 520, egg: null, startedAtMs: null, durationMs: 12000, ready: false },
+  { index: 4, unlocked: false, buyCost: 880, egg: null, startedAtMs: null, durationMs: 12000, ready: false },
+  { index: 5, unlocked: false, buyCost: 1350, egg: null, startedAtMs: null, durationMs: 12000, ready: false },
 ]
 
-export const MAX_EGG_INVENTORY = 3
-export const EXHIBIT_PIT_COUNT = 6
+export const DEFAULT_EGG_SLOTS = 3
+export const MAX_UPGRADEABLE_EGG_SLOTS = 5
+export const EGG_BAG_UPGRADES: EggBagUpgrade[] = [
+  { slots: 4, name: '4-Slot Ranger Egg Satchel', cost: 130 },
+  { slots: 5, name: '5-Slot Expedition Egg Pack', cost: 310 },
+]
+
+/** 12 Exhibit Pits across 2 Dedicated Wings: 6 Herbivore Valley (0..5) + 6 Carnivore Canyon (6..11) */
+export const EXHIBIT_PLOTS: ExhibitPlotConfig[] = [
+  // WEST WING: HERBIVORE VALLEY
+  { index: 0, section: 'herbivore', name: 'Herbivore Pit #1', buyCost: 0, defaultUnlocked: true },
+  { index: 1, section: 'herbivore', name: 'Herbivore Pit #2', buyCost: 95, defaultUnlocked: false },
+  { index: 2, section: 'herbivore', name: 'Herbivore Pit #3', buyCost: 210, defaultUnlocked: false },
+  { index: 3, section: 'herbivore', name: 'Herbivore Pit #4', buyCost: 380, defaultUnlocked: false },
+  { index: 4, section: 'herbivore', name: 'Herbivore Pit #5', buyCost: 620, defaultUnlocked: false },
+  { index: 5, section: 'herbivore', name: 'Herbivore Pit #6', buyCost: 920, defaultUnlocked: false },
+  // EAST WING: CARNIVORE CANYON
+  { index: 6, section: 'carnivore', name: 'Carnivore Pit #1', buyCost: 0, defaultUnlocked: true },
+  { index: 7, section: 'carnivore', name: 'Carnivore Pit #2', buyCost: 110, defaultUnlocked: false },
+  { index: 8, section: 'carnivore', name: 'Carnivore Pit #3', buyCost: 240, defaultUnlocked: false },
+  { index: 9, section: 'carnivore', name: 'Carnivore Pit #4', buyCost: 420, defaultUnlocked: false },
+  { index: 10, section: 'carnivore', name: 'Carnivore Pit #5', buyCost: 680, defaultUnlocked: false },
+  { index: 11, section: 'carnivore', name: 'Carnivore Pit #6', buyCost: 990, defaultUnlocked: false },
+]
+
+export const EXHIBIT_PIT_COUNT = EXHIBIT_PLOTS.length
 export const MAX_DINOS_PER_PIT = 3
+export const HUNGER_FULL_THRESHOLD = 95
+
+export const SKIN_TONES = ['#fde6d2', '#fed7aa', '#f5b882', '#d9935a', '#a66838', '#6b3e26']
+export const HAIR_COLORS = ['#451a03', '#7c2d12', '#d97706', '#facc15', '#1e293b', '#be185d', '#0284c7']
 
 export const COSMETIC_HATS: CosmeticItem<CosmeticHatId>[] = [
   { id: 'safari', name: 'Safari Helmet', cost: 0, primaryColor: '#fde68a', accentColor: '#92400e', badge: '🪖' },
-  { id: 'snapback', name: 'Dino Snapback', cost: 80, primaryColor: '#ef4444', accentColor: '#ffffff', badge: '🧢' },
-  { id: 'fedora', name: 'Paleo Fedora', cost: 180, primaryColor: '#78350f', accentColor: '#f59e0b', badge: '🤠' },
-  { id: 'tricera', name: 'Tricera-Hood', cost: 350, primaryColor: '#38bdf8', accentColor: '#bae6fd', badge: '🦕' },
-  { id: 'vip_tophat', name: 'Golden Top Hat', cost: 800, primaryColor: '#fbbf24', accentColor: '#7c3aed', badge: '🎩' },
+  { id: 'snapback', name: 'Dino Snapback', cost: 55, primaryColor: '#ef4444', accentColor: '#ffffff', badge: '🧢' },
+  { id: 'beanie', name: 'Cozy Beanie', cost: 85, primaryColor: '#14b8a6', accentColor: '#0f766e', badge: '🧶' },
+  { id: 'goggles', name: 'Lab Goggles', cost: 120, primaryColor: '#38bdf8', accentColor: '#0f172a', badge: '🥽' },
+  { id: 'fedora', name: 'Paleo Fedora', cost: 165, primaryColor: '#78350f', accentColor: '#f59e0b', badge: '🤠' },
+  { id: 'cowboy', name: 'Canyon Hat', cost: 210, primaryColor: '#b45309', accentColor: '#fef08a', badge: '🏜️' },
+  { id: 'hardhat', name: 'Builder Helmet', cost: 260, primaryColor: '#facc15', accentColor: '#ca8a04', badge: '⛑️' },
+  { id: 'tricera', name: 'Tricera-Hood', cost: 340, primaryColor: '#38bdf8', accentColor: '#bae6fd', badge: '🦕' },
+  { id: 'trex_hood', name: 'T-Rex Mask', cost: 480, primaryColor: '#f59e0b', accentColor: '#b45309', badge: '🦖' },
+  { id: 'vip_tophat', name: 'Golden Top Hat', cost: 720, primaryColor: '#fbbf24', accentColor: '#7c3aed', badge: '🎩' },
 ]
 
 export const COSMETIC_OUTFITS: CosmeticItem<CosmeticOutfitId>[] = [
   { id: 'khaki', name: 'Khaki Ranger', cost: 0, primaryColor: '#d97706', accentColor: '#78350f', badge: '🦺' },
-  { id: 'camo', name: 'Jungle Scout', cost: 100, primaryColor: '#15803d', accentColor: '#14532d', badge: '🌿' },
-  { id: 'labcoat', name: 'Dino Scientist', cost: 220, primaryColor: '#f8fafc', accentColor: '#0284c7', badge: '🥼' },
-  { id: 'volcano', name: 'Magma Explorer', cost: 450, primaryColor: '#dc2626', accentColor: '#fbbf24', badge: '🌋' },
-  { id: 'royal', name: 'Royal Tycoon', cost: 900, primaryColor: '#6d28d9', accentColor: '#facc15', badge: '👑' },
+  { id: 'camo', name: 'Jungle Scout', cost: 65, primaryColor: '#15803d', accentColor: '#14532d', badge: '🌿' },
+  { id: 'ocean', name: 'Ocean Keeper', cost: 100, primaryColor: '#0284c7', accentColor: '#0369a1', badge: '🌊' },
+  { id: 'labcoat', name: 'Dino Scientist', cost: 150, primaryColor: '#f8fafc', accentColor: '#0284c7', badge: '🥼' },
+  { id: 'medic', name: 'Dino Vet Coat', cost: 200, primaryColor: '#14b8a6', accentColor: '#f43f5e', badge: '🩺' },
+  { id: 'amber_tech', name: 'Amber Tech Suit', cost: 270, primaryColor: '#f59e0b', accentColor: '#1e293b', badge: '🧬' },
+  { id: 'volcano', name: 'Magma Explorer', cost: 360, primaryColor: '#dc2626', accentColor: '#fbbf24', badge: '🌋' },
+  { id: 'arctic', name: 'Arctic Parka', cost: 460, primaryColor: '#60a5fa', accentColor: '#e0f2fe', badge: '❄️' },
+  { id: 'cyber', name: 'Cyber Zookeeper', cost: 600, primaryColor: '#334155', accentColor: '#22d3ee', badge: '🤖' },
+  { id: 'royal', name: 'Royal Tycoon', cost: 820, primaryColor: '#6d28d9', accentColor: '#facc15', badge: '👑' },
+]
+
+export const COSMETIC_ACCESSORIES: CosmeticItem<CosmeticAccessoryId>[] = [
+  { id: 'none', name: 'No Pack', cost: 0, primaryColor: '#94a3b8', accentColor: '#64748b', badge: '✨' },
+  { id: 'backpack', name: 'Explorer Pack', cost: 70, primaryColor: '#92400e', accentColor: '#fbbf24', badge: '🎒' },
+  { id: 'egg_satchel', name: 'Egg Carrier', cost: 140, primaryColor: '#10b981', accentColor: '#fef9c3', badge: '🥚' },
+  { id: 'fossil_pack', name: 'Amber Case', cost: 240, primaryColor: '#d97706', accentColor: '#fde68a', badge: '🦴' },
+  { id: 'jetpack', name: 'Lab Jetpack', cost: 420, primaryColor: '#38bdf8', accentColor: '#ef4444', badge: '🚀' },
+  { id: 'gold_cape', name: 'Tycoon Cape', cost: 680, primaryColor: '#7c3aed', accentColor: '#fbbf24', badge: '🦸' },
 ]
 
 export const CUSTOM_DINO_NAME_PREFIXES = ['Mega', 'Star', 'Thunder', 'Crystal', 'Solar', 'Turbo', 'Emerald', 'Nova']
@@ -369,6 +550,8 @@ export const CUSTOM_DINO_FRAMES: { id: DinoFrame; label: string }[] = [
   { id: 'sail', label: 'Mega Sail' },
   { id: 'plates', label: 'Plate Back' },
   { id: 'raptor', label: 'Swift Raptor' },
+  { id: 'frill', label: 'Twin Crest' },
+  { id: 'giga', label: 'Giant Giga' },
 ]
 
 export const CUSTOM_DINO_FEATURES: { id: DinoSpecialFeature; label: string }[] = [
@@ -397,8 +580,8 @@ export const CUSTOM_DINO_FACTS = [
 ]
 
 export const CUSTOM_PAYMENT_PRESETS: CustomDinoPaymentPreset[] = [
-  { id: 'saver', label: 'Family Saver Pass', ticketValue: 25, badge: '$25 / visit' },
-  { id: 'standard', label: 'Standard Zoo Ticket', ticketValue: 65, badge: '$65 / visit' },
-  { id: 'deluxe', label: 'Deluxe Star Ticket', ticketValue: 135, badge: '$135 / visit' },
-  { id: 'mega', label: 'Mega Headliner Pass', ticketValue: 250, badge: '$250 / visit' },
+  { id: 'saver', label: 'Family Saver Pass', ticketValue: 15, badge: '$15 / visit' },
+  { id: 'standard', label: 'Standard Zoo Ticket', ticketValue: 35, badge: '$35 / visit' },
+  { id: 'deluxe', label: 'Deluxe Star Ticket', ticketValue: 70, badge: '$70 / visit' },
+  { id: 'mega', label: 'Mega Headliner Pass', ticketValue: 125, badge: '$125 / visit' },
 ]

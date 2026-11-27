@@ -1,5 +1,5 @@
 import { APP_DEFAULT_SETTINGS, APP_NAME, APP_VERSION, type AppSettings } from '../config/appDefaults'
-import { createInitialSaveState } from '../engine/progression'
+import { createInitialSaveState, normalizeSaveState } from '../engine/progression'
 import type { FeedbackReport, GameSaveState } from '../types/game'
 
 const SAVE_KEY = 'dino_zoo_tycoon_save_v1'
@@ -39,25 +39,7 @@ export function loadGameSave(): GameSaveState {
     const raw = safeGetItem(SAVE_KEY)
     if (!raw) return createInitialSaveState()
     const parsed = JSON.parse(raw) as Partial<GameSaveState>
-    const base = createInitialSaveState()
-    return {
-      ...base,
-      ...parsed,
-      incubators:
-        Array.isArray(parsed.incubators) && parsed.incubators.length === 4
-          ? parsed.incubators
-          : base.incubators,
-      eggInventory: Array.isArray(parsed.eggInventory) ? parsed.eggInventory : base.eggInventory,
-      dinos: Array.isArray(parsed.dinos) ? parsed.dinos : base.dinos,
-      unlockedSpeciesIds: Array.isArray(parsed.unlockedSpeciesIds)
-        ? parsed.unlockedSpeciesIds
-        : base.unlockedSpeciesIds,
-      customDinos: Array.isArray(parsed.customDinos) ? parsed.customDinos : base.customDinos,
-      unlockedHats: Array.isArray(parsed.unlockedHats) ? parsed.unlockedHats : base.unlockedHats,
-      unlockedOutfits: Array.isArray(parsed.unlockedOutfits)
-        ? parsed.unlockedOutfits
-        : base.unlockedOutfits,
-    }
+    return normalizeSaveState(parsed)
   } catch {
     return createInitialSaveState()
   }

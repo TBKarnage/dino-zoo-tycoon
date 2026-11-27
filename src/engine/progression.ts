@@ -1,13 +1,17 @@
 import {
+  DEFAULT_EGG_SLOTS,
   DINO_BY_ID,
   DINO_SPECIES,
   EGG_SPECK_PALETTE,
+  EXHIBIT_PLOTS,
+  HAIR_COLORS,
+  HUNGER_FULL_THRESHOLD,
   INITIAL_INCUBATORS,
   MAX_DINOS_PER_PIT,
-  MAX_EGG_INVENTORY,
-  EXHIBIT_PIT_COUNT,
+  MAX_UPGRADEABLE_EGG_SLOTS,
   NET_TIERS,
   RARITY_META,
+  SKIN_TONES,
 } from '../data/dinos'
 import type {
   DinoDiet,
@@ -20,20 +24,85 @@ import type {
 
 export type FoodType = 'veggie' | 'meat'
 
+export interface RandomizedEggSpot {
+  spotIndex: number
+  x: number
+  y: number
+  egg: SpeckledEgg
+}
+
+export interface EggAreaProp {
+  kind: 'tree' | 'rock' | 'fern' | 'puddle'
+  x: number
+  y: number
+  scale: number
+}
+
+export interface RandomizedEggAreaBiome {
+  name: string
+  outerColor: string
+  innerColor: string
+  borderColor: string
+  treeColor: string
+}
+
+export interface RandomizedEggArea {
+  biome: RandomizedEggAreaBiome
+  eggs: RandomizedEggSpot[]
+  props: EggAreaProp[]
+}
+
+const EGG_AREA_BIOMES: RandomizedEggAreaBiome[] = [
+  {
+    name: 'Emerald Fern Clearing',
+    outerColor: '#2d6a4f',
+    innerColor: '#52b788',
+    borderColor: '#081c15',
+    treeColor: '#16a34a',
+  },
+  {
+    name: 'Sunlit Amber Meadow',
+    outerColor: '#3f6212',
+    innerColor: '#84cc16',
+    borderColor: '#1a2e05',
+    treeColor: '#15803d',
+  },
+  {
+    name: 'Misty Bamboo Grove',
+    outerColor: '#115e59',
+    innerColor: '#2dd4bf',
+    borderColor: '#042f2e',
+    treeColor: '#0d9488',
+  },
+  {
+    name: 'Red-Rock Jungle Basin',
+    outerColor: '#7c2d12',
+    innerColor: '#65a30d',
+    borderColor: '#431407',
+    treeColor: '#22c55e',
+  },
+]
+
 export function createInitialSaveState(): GameSaveState {
   return {
     hasChosenCharacter: false,
     playerGender: 'boy',
+    skinTone: SKIN_TONES[1],
+    hairColor: HAIR_COLORS[0],
     equippedHat: 'safari',
     equippedOutfit: 'khaki',
+    equippedAccessory: 'none',
     unlockedHats: ['safari'],
     unlockedOutfits: ['khaki'],
-    money: 60,
+    unlockedAccessories: ['none'],
+    money: 45,
     xp: 0,
     level: 1,
     netLevel: 1,
+    maxEggSlots: DEFAULT_EGG_SLOTS,
     eggInventory: [],
     incubators: INITIAL_INCUBATORS.map((slot) => ({ ...slot })),
+    unlockedPits: EXHIBIT_PLOTS.filter((p) => p.defaultUnlocked).map((p) => p.index),
     dinos: [],
     unlockedSpeciesIds: [],
     customDinos: [],
@@ -45,7 +114,7 @@ export function createInitialSaveState(): GameSaveState {
 
 export function getXpForNextLevel(level: number): number {
   const safeLevel = Math.max(1, Math.floor(level))
-  return 60 + (safeLevel - 1) * 45
+  return 65 + (safeLevel - 1) * 48
 }
 
 export function addPlayerXp(
@@ -67,8 +136,7 @@ export function addPlayerXp(
 }
 
 /**
- * Computes normalized probability weights (summing to 1) across rarity tiers for a given player level.
- * Rules from design spec:
+ * Normalized probability weights across rarity tiers for a given player level.
  * - Level 1 cannot get high tier dinos (Epic, Legendary like T-Rex, Mythic = 0%).
  * - Higher player level -> lower chance to get Common eggs.
  * - Really high player level -> Rare eggs also become less common than at mid levels.
@@ -99,7 +167,6 @@ export function getTierProbabilitiesForLevel(level: number): Record<RarityTier, 
     raw = { common: 5, rare: 8, epic: 25, legendary: 34, mythic: 28 }
   }
 
-  // Zero out any tier that has no eligible species at this level
   const tiers: RarityTier[] = ['common', 'rare', 'epic', 'legendary', 'mythic']
   for (const t of tiers) {
     const hasEligible = DINO_SPECIES.some((s) => s.rarity === t && s.minLevel <= lv)
@@ -141,7 +208,7 @@ export function pickHiddenSpeciesForLevel(level: number, rng: () => number = Mat
 }
 
 export function generateRandomEggSpecks(rng: () => number = Math.random): EggSpeck[] {
-  const count = 6 + Math.floor(rng() * 5) // 6..10 specks
+  const count = 6 + Math.floor(rng() * 5)
   const specks: EggSpeck[] = []
   for (let i = 0; i < count; i++) {
     const angle = rng() * Math.PI * 2
@@ -167,6 +234,80 @@ export function generateWildEgg(level: number, rng: () => number = Math.random):
   }
 }
 
+/**
+ * Procedurally generates a fresh randomized Wild Egg Area on every visit:
+ * - Randomized biome theme
+ * - 5 to 7 non-overlapping wild egg nests scattered anywhere in the clearing
+ * - Randomized jungle trees, mossy boulders, ferns, and puddles
+ */
+export function generateRandomizedEggArea(
+  worldW: number,
+  worldH: number,
+  playerLevel: number,
+  rng: () => number = Math.random,
+): RandomizedEggArea {
+  const biome = EGG_AREA_BIOMES[Math.floor(rng() * EGG_AREA_BIOMES.length)]
+  const eggCount = 5 + Math.floor(rng() * 3) // 5..7 eggs
+  const spawnX = worldW / 2
+  const spawnY = worldH - 95
+
+  const minX = 125
+  const maxX = worldW - 125
+  const minY = 120
+  const maxY = worldH - 165
+
+  const eggs: RandomizedEggSpot[] = []
+  for (let i = 0; i < eggCount; i++) {
+    let placedX = minX + rng() * (maxX - minX)
+    let placedY = minY + rng() * (maxY - minY)
+
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const cx = minX + rng() * (maxX - minX)
+      const cy = minY + rng() * (maxY - minY)
+      const farFromSpawn = Math.hypot(cx - spawnX, cy - spawnY) > 135
+      const farFromOthers = eggs.every((e) => Math.hypot(cx - e.x, cy - e.y) > 135)
+      if (farFromSpawn && farFromOthers) {
+        placedX = cx
+        placedY = cy
+        break
+      }
+    }
+
+    eggs.push({
+      spotIndex: i,
+      x: Math.round(placedX),
+      y: Math.round(placedY),
+      egg: generateWildEgg(playerLevel, rng),
+    })
+  }
+
+  const props: EggAreaProp[] = []
+  const propCount = 12 + Math.floor(rng() * 6)
+  const kinds: EggAreaProp['kind'][] = ['tree', 'tree', 'rock', 'fern', 'fern', 'puddle']
+
+  for (let i = 0; i < propCount; i++) {
+    const kind = kinds[Math.floor(rng() * kinds.length)]
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const px = 95 + rng() * (worldW - 190)
+      const py = 100 + rng() * (worldH - 200)
+      const farFromSpawn = Math.hypot(px - spawnX, py - spawnY) > 95
+      const farFromEggs = eggs.every((e) => Math.hypot(px - e.x, py - e.y) > 85)
+      const farFromProps = props.every((p) => Math.hypot(px - p.x, py - p.y) > 75)
+      if (farFromSpawn && farFromEggs && farFromProps) {
+        props.push({
+          kind,
+          x: Math.round(px),
+          y: Math.round(py),
+          scale: 0.85 + rng() * 0.35,
+        })
+        break
+      }
+    }
+  }
+
+  return { biome, eggs, props }
+}
+
 export function getCatchChancePct(speciesId: string, netLevel: number): number {
   const species = DINO_BY_ID[speciesId]
   const rarity: RarityTier = species ? species.rarity : 'common'
@@ -175,13 +316,40 @@ export function getCatchChancePct(speciesId: string, netLevel: number): number {
   return Math.min(98, Math.max(5, base + net.bonusCatchPct))
 }
 
-export function canEnterEggArea(eggInventoryCount: number): boolean {
-  return eggInventoryCount < MAX_EGG_INVENTORY
+export function canEnterEggArea(
+  eggInventoryCount: number,
+  maxEggSlots: number = DEFAULT_EGG_SLOTS,
+): boolean {
+  const cap = Math.max(DEFAULT_EGG_SLOTS, Math.min(MAX_UPGRADEABLE_EGG_SLOTS, maxEggSlots))
+  return eggInventoryCount < cap
+}
+
+export function getDinoDiet(dino: HatchedDino): DinoDiet {
+  if (dino.customConfig) return dino.customConfig.diet
+  return DINO_BY_ID[dino.speciesId]?.diet ?? 'herbivore'
 }
 
 export function canDinoEatFood(diet: DinoDiet, food: FoodType): boolean {
   if (diet === 'herbivore') return food === 'veggie'
   return food === 'meat'
+}
+
+export function isDinoFull(hunger: number): boolean {
+  return hunger >= HUNGER_FULL_THRESHOLD
+}
+
+export function canFeedPit(dinosInPit: HatchedDino[]): boolean {
+  if (dinosInPit.length === 0) return false
+  return dinosInPit.some((d) => !isDinoFull(d.hunger))
+}
+
+export function drainDinoHunger(dinos: HatchedDino[], deltaSeconds: number): HatchedDino[] {
+  if (dinos.length === 0 || deltaSeconds <= 0) return dinos
+  const drain = deltaSeconds * 0.95
+  return dinos.map((d) => ({
+    ...d,
+    hunger: Math.max(0, d.hunger - drain),
+  }))
 }
 
 export function isCustomDinoLabUnlocked(
@@ -192,36 +360,55 @@ export function isCustomDinoLabUnlocked(
   return DINO_SPECIES.every((species) => unlockedSpeciesIds.includes(species.id))
 }
 
+/**
+ * Routes Herbivores into Herbivore Valley (pits 0..5) and Carnivores into Carnivore Canyon (pits 6..11),
+ * choosing only among the player's unlocked exhibit pits for that section.
+ */
 export function choosePitForNewDino(
   existingDinos: HatchedDino[],
+  unlockedPits: number[],
+  diet: DinoDiet,
   speciesKey: string,
 ): number {
-  // First prefer a pit that already houses the same species and has room
-  for (let p = 0; p < EXHIBIT_PIT_COUNT; p++) {
+  const sectionPlots = EXHIBIT_PLOTS.filter((p) => p.section === diet)
+  const unlockedSectionIndices = sectionPlots
+    .filter((p) => unlockedPits.includes(p.index))
+    .map((p) => p.index)
+
+  const candidates =
+    unlockedSectionIndices.length > 0 ? unlockedSectionIndices : [sectionPlots[0].index]
+
+  // 1. Prefer a pit in this section that already houses the same species and has room
+  for (const p of candidates) {
     const inPit = existingDinos.filter((d) => d.pitIndex === p)
-    const sameSpecies = inPit.some((d) => (d.customConfig ? d.customConfig.id : d.speciesId) === speciesKey)
+    const sameSpecies = inPit.some(
+      (d) => (d.customConfig ? d.customConfig.id : d.speciesId) === speciesKey,
+    )
     if (sameSpecies && inPit.length < MAX_DINOS_PER_PIT) {
       return p
     }
   }
-  // Next prefer an empty pit
-  for (let p = 0; p < EXHIBIT_PIT_COUNT; p++) {
+
+  // 2. Prefer an empty unlocked pit in this section
+  for (const p of candidates) {
     const inPit = existingDinos.filter((d) => d.pitIndex === p)
     if (inPit.length === 0) {
       return p
     }
   }
-  // Next prefer any pit with capacity < MAX_DINOS_PER_PIT
-  for (let p = 0; p < EXHIBIT_PIT_COUNT; p++) {
+
+  // 3. Prefer any unlocked pit in this section with capacity < MAX_DINOS_PER_PIT
+  for (const p of candidates) {
     const inPit = existingDinos.filter((d) => d.pitIndex === p)
     if (inPit.length < MAX_DINOS_PER_PIT) {
       return p
     }
   }
-  // Fallback: least crowded pit
-  let bestPit = 0
+
+  // 4. Fallback: least crowded unlocked pit in this section
+  let bestPit = candidates[0]
   let bestCount = Infinity
-  for (let p = 0; p < EXHIBIT_PIT_COUNT; p++) {
+  for (const p of candidates) {
     const count = existingDinos.filter((d) => d.pitIndex === p).length
     if (count < bestCount) {
       bestCount = count
@@ -234,13 +421,89 @@ export function choosePitForNewDino(
 export function getDinoTicketValue(dino: HatchedDino, nowMs: number): number {
   const base = dino.customConfig
     ? dino.customConfig.ticketValue
-    : (DINO_BY_ID[dino.speciesId]?.baseTicketValue ?? 15)
-  const happyMultiplier = dino.happyUntilMs > nowMs ? 1.5 : 1.0
-  return Math.round(base * happyMultiplier)
+    : (DINO_BY_ID[dino.speciesId]?.baseTicketValue ?? 6)
+
+  if (dino.hunger < 25) {
+    return Math.max(2, Math.round(base * 0.7))
+  }
+  const wellFedBoost = dino.hunger >= 75 || dino.happyUntilMs > nowMs ? 1.2 : 1.0
+  return Math.max(3, Math.round(base * wellFedBoost))
+}
+
+export function normalizeSaveState(candidate: Partial<GameSaveState> | null | undefined): GameSaveState {
+  const base = createInitialSaveState()
+  if (!candidate) return base
+
+  const maxEggSlots =
+    typeof candidate.maxEggSlots === 'number'
+      ? Math.max(DEFAULT_EGG_SLOTS, Math.min(MAX_UPGRADEABLE_EGG_SLOTS, Math.floor(candidate.maxEggSlots)))
+      : base.maxEggSlots
+
+  const unlockedPitsRaw = Array.isArray(candidate.unlockedPits)
+    ? candidate.unlockedPits.filter((idx) => typeof idx === 'number' && idx >= 0 && idx < EXHIBIT_PLOTS.length)
+    : base.unlockedPits
+  const unlockedPitsSet = new Set<number>([0, 6, ...unlockedPitsRaw])
+  const unlockedPits = Array.from(unlockedPitsSet).sort((a, b) => a - b)
+
+  // Merge incubators cleanly even if migrating from 4 pods (v1.0.0) -> 6 lab pods (v1.1.0)
+  const incubators = INITIAL_INCUBATORS.map((defSlot, idx) => {
+    const saved = Array.isArray(candidate.incubators) ? candidate.incubators[idx] : undefined
+    if (!saved) return { ...defSlot }
+    return {
+      ...defSlot,
+      ...saved,
+      index: idx,
+      buyCost: defSlot.buyCost,
+    }
+  })
+
+  // Migrate dinos to ensure hunger field exists and every dino lives in its proper diet wing
+  const rawDinos = Array.isArray(candidate.dinos) ? candidate.dinos : []
+  const dinos: HatchedDino[] = rawDinos.map((d) => {
+    const diet = getDinoDiet(d)
+    const plot = EXHIBIT_PLOTS[d.pitIndex]
+    const validPit =
+      plot && plot.section === diet && unlockedPits.includes(d.pitIndex)
+        ? d.pitIndex
+        : diet === 'herbivore'
+          ? 0
+          : 6
+    return {
+      ...d,
+      pitIndex: validPit,
+      hunger: typeof d.hunger === 'number' ? Math.max(0, Math.min(100, d.hunger)) : 75,
+    }
+  })
+
+  return {
+    ...base,
+    ...candidate,
+    skinTone: typeof candidate.skinTone === 'string' ? candidate.skinTone : base.skinTone,
+    hairColor: typeof candidate.hairColor === 'string' ? candidate.hairColor : base.hairColor,
+    equippedAccessory: candidate.equippedAccessory ?? base.equippedAccessory,
+    unlockedHats: Array.isArray(candidate.unlockedHats) ? candidate.unlockedHats : base.unlockedHats,
+    unlockedOutfits: Array.isArray(candidate.unlockedOutfits)
+      ? candidate.unlockedOutfits
+      : base.unlockedOutfits,
+    unlockedAccessories: Array.isArray(candidate.unlockedAccessories)
+      ? candidate.unlockedAccessories
+      : base.unlockedAccessories,
+    maxEggSlots,
+    eggInventory: Array.isArray(candidate.eggInventory)
+      ? candidate.eggInventory.slice(0, maxEggSlots)
+      : base.eggInventory,
+    incubators,
+    unlockedPits,
+    dinos,
+    unlockedSpeciesIds: Array.isArray(candidate.unlockedSpeciesIds)
+      ? candidate.unlockedSpeciesIds
+      : base.unlockedSpeciesIds,
+    customDinos: Array.isArray(candidate.customDinos) ? candidate.customDinos : base.customDinos,
+  }
 }
 
 export function encodeSaveBackup(state: GameSaveState): string {
-  const json = JSON.stringify({ v: 1, state })
+  const json = JSON.stringify({ v: 2, state })
   const bytes = new TextEncoder().encode(json)
   let binary = ''
   for (const b of bytes) {
@@ -264,22 +527,7 @@ export function decodeSaveBackup(code: string): GameSaveState | null {
     if (!candidate || typeof candidate.money !== 'number' || typeof candidate.level !== 'number') {
       return null
     }
-    const base = createInitialSaveState()
-    return {
-      ...base,
-      ...candidate,
-      eggInventory: Array.isArray(candidate.eggInventory)
-        ? candidate.eggInventory.slice(0, MAX_EGG_INVENTORY)
-        : base.eggInventory,
-      incubators: Array.isArray(candidate.incubators) && candidate.incubators.length === 4
-        ? candidate.incubators
-        : base.incubators,
-      dinos: Array.isArray(candidate.dinos) ? candidate.dinos : base.dinos,
-      unlockedSpeciesIds: Array.isArray(candidate.unlockedSpeciesIds)
-        ? candidate.unlockedSpeciesIds
-        : base.unlockedSpeciesIds,
-      customDinos: Array.isArray(candidate.customDinos) ? candidate.customDinos : base.customDinos,
-    }
+    return normalizeSaveState(candidate)
   } catch {
     return null
   }

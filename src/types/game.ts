@@ -15,6 +15,14 @@ export type DinoFrame =
   | 'trex'
   | 'sail'
   | 'claws'
+  | 'iguanodon'
+  | 'coelophysis'
+  | 'frill'
+  | 'dome'
+  | 'croc'
+  | 'allo'
+  | 'whiplong'
+  | 'giga'
 
 export type DinoSpecialFeature = 'none' | 'crown_spikes' | 'back_plates' | 'feathered_crest' | 'club_tail'
 
@@ -87,13 +95,43 @@ export interface HatchedDino {
   pitIndex: number
   hatchedAt: number
   happyUntilMs: number
+  /** 0 = very hungry, 100 = completely full */
+  hunger: number
 }
 
 export type PlayerGender = 'boy' | 'girl'
 
-export type CosmeticHatId = 'safari' | 'snapback' | 'fedora' | 'tricera' | 'vip_tophat'
+export type CosmeticHatId =
+  | 'safari'
+  | 'snapback'
+  | 'fedora'
+  | 'tricera'
+  | 'goggles'
+  | 'beanie'
+  | 'cowboy'
+  | 'hardhat'
+  | 'trex_hood'
+  | 'vip_tophat'
 
-export type CosmeticOutfitId = 'khaki' | 'camo' | 'labcoat' | 'volcano' | 'royal'
+export type CosmeticOutfitId =
+  | 'khaki'
+  | 'camo'
+  | 'labcoat'
+  | 'ocean'
+  | 'medic'
+  | 'amber_tech'
+  | 'volcano'
+  | 'arctic'
+  | 'cyber'
+  | 'royal'
+
+export type CosmeticAccessoryId =
+  | 'none'
+  | 'backpack'
+  | 'egg_satchel'
+  | 'fossil_pack'
+  | 'jetpack'
+  | 'gold_cape'
 
 export interface CosmeticItem<T extends string> {
   id: T
@@ -114,19 +152,39 @@ export interface NetTier {
   meshColor: string
 }
 
+export interface ExhibitPlotConfig {
+  index: number
+  section: DinoDiet
+  name: string
+  buyCost: number
+  defaultUnlocked: boolean
+}
+
+export interface EggBagUpgrade {
+  slots: number
+  name: string
+  cost: number
+}
+
 export interface GameSaveState {
   hasChosenCharacter: boolean
   playerGender: PlayerGender
+  skinTone: string
+  hairColor: string
   equippedHat: CosmeticHatId
   equippedOutfit: CosmeticOutfitId
+  equippedAccessory: CosmeticAccessoryId
   unlockedHats: CosmeticHatId[]
   unlockedOutfits: CosmeticOutfitId[]
+  unlockedAccessories: CosmeticAccessoryId[]
   money: number
   xp: number
   level: number
   netLevel: number
+  maxEggSlots: number
   eggInventory: SpeckledEgg[]
   incubators: IncubatorSlot[]
+  unlockedPits: number[]
   dinos: HatchedDino[]
   unlockedSpeciesIds: string[]
   customDinos: CustomDinoConfig[]

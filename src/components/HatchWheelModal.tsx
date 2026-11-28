@@ -1,12 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { drawBlockyDino, drawSpeckledEgg, getRenderOptionsForDino } from '../canvas/blockyRenderer'
-import { DINO_BY_ID, DINO_SPECIES, RARITY_META } from '../data/dinos'
-import type { DinoSpecies, SpeckledEgg } from '../types/game'
+import { DINO_BY_ID, DINO_SPECIES, MAX_DINOS_PER_PIT, RARITY_META } from '../data/dinos'
+import { getDinoSellPrice } from '../engine/progression'
+import type { DinoOutfitId, DinoSpecies, SpeckledEgg } from '../types/game'
 import { soundEngine } from '../utils/sound'
 
 interface HatchWheelModalProps {
   egg: SpeckledEgg
+  enclosureCountForSpecies: (speciesId: string) => number
+  dinoOutfitsBySpecies: Record<string, DinoOutfitId>
   onCompleteHatch: (species: DinoSpecies) => void
+  onSellHatched: (species: DinoSpecies, sellPrice: number) => void
 }
 
 const SLICE_COLORS = [
@@ -20,14 +24,20 @@ const SLICE_COLORS = [
   '#fde68a',
 ]
 
-export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onCompleteHatch }) => {
+export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({
+  egg,
+  enclosureCountForSpecies,
+  dinoOutfitsBySpecies,
+  onCompleteHatch,
+  onSellHatched,
+}) => {
   const targetSpecies = DINO_BY_ID[egg.hiddenSpeciesId] ?? DINO_SPECIES[0]
+  const currentCount = enclosureCountForSpecies(targetSpecies.id)
+  const isEnclosureFull = currentCount >= MAX_DINOS_PER_PIT
+  const sellPrice = getDinoSellPrice(targetSpecies.id)
 
-  // Build an 8-wedge Price-is-Right style wheel with dinosaur SHADOWS ONLY!
-  // Target species is always placed at wedge index 0, and we spin to land squarely on wedge 0!
   const wheelSpecies = useMemo(() => {
     const others = DINO_SPECIES.filter((s) => s.id !== targetSpecies.id)
-    // Deterministic shuffle seeded by egg id characters
     let seed = 7
     for (let i = 0; i < egg.id.length; i++) {
       seed = (seed * 31 + egg.id.charCodeAt(i)) % 9973
@@ -50,7 +60,7 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
   const angleRef = useRef<number>(0.42)
   const flapperKickRef = useRef<number>(0)
 
-  // Draw the spinning wheel with dinosaur SHADOWS ONLY
+  // Draw spinning wheel with dinosaur SHADOWS ONLY
   useEffect(() => {
     if (phase === 'revealed') return
     let raf = 0
@@ -69,11 +79,9 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
           const cy = h * 0.52
           const radius = Math.min(w, h) * 0.41
 
-          // Small wobbling speckled egg in bottom-left corner
           const wobble = Math.sin(performance.now() * 0.01) * (phase === 'spinning' ? 0.16 : 0.06)
           drawSpeckledEgg(ctx, 56, h - 58, 28, 36, egg.specks, { wobbleRad: wobble })
 
-          // Outer golden carnival bezel
           ctx.save()
           ctx.beginPath()
           ctx.arc(cx, cy, radius + 12, 0, Math.PI * 2)
@@ -84,7 +92,6 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
           ctx.fillStyle = '#fbbf24'
           ctx.fill()
 
-          // Rotating wheel slices
           ctx.save()
           ctx.translate(cx, cy)
           ctx.rotate(angleRef.current)
@@ -103,7 +110,6 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
             ctx.lineWidth = 2.5
             ctx.stroke()
 
-            // Draw ONLY the dark mystery dinosaur SHADOW inside each slice!
             const mid = start + sliceArc / 2
             ctx.save()
             ctx.rotate(mid)
@@ -115,12 +121,11 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
               primaryColor: '#0f172a',
               secondaryColor: '#0f172a',
               bellyColor: '#0f172a',
-              scale: 0.62,
+              scale: 0.58,
               shadowOnly: true,
             })
             ctx.restore()
 
-            // Rim peg (Price-is-Right style)
             const pegX = Math.cos(start) * (radius - 3)
             const pegY = Math.sin(start) * (radius - 3)
             ctx.beginPath()
@@ -132,7 +137,6 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
             ctx.stroke()
           }
 
-          // Center hub cap
           ctx.beginPath()
           ctx.arc(0, 0, 22, 0, Math.PI * 2)
           ctx.fillStyle = '#ef4444'
@@ -149,7 +153,6 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
 
           ctx.restore()
 
-          // Top pointer flapper (at angle -PI/2, pointing straight down at winning wedge!)
           flapperKickRef.current *= 0.86
           ctx.save()
           ctx.translate(cx, cy - radius - 12)
@@ -176,10 +179,11 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
     return () => cancelAnimationFrame(raf)
   }, [egg.specks, phase, wheelSpecies])
 
-  // Draw the hatched full-color dinosaur in 'revealed' phase!
+  // Draw hatched full-color dinosaur
   useEffect(() => {
     if (phase !== 'revealed') return
     let raf = 0
+    const equippedOutfit = dinoOutfitsBySpecies[targetSpecies.id] ?? 'none'
     const renderReveal = () => {
       const canvas = revealCanvasRef.current
       if (canvas) {
@@ -190,7 +194,6 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
           ctx.clearRect(0, 0, w, h)
 
           const t = performance.now() * 0.004
-          // Radiant burst rays
           ctx.save()
           ctx.translate(w / 2, h / 2 + 6)
           ctx.rotate(t * 0.25)
@@ -207,12 +210,12 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
           }
           ctx.restore()
 
-          const opts = getRenderOptionsForDino(targetSpecies.id)
-          drawBlockyDino(ctx, w / 2, h / 2 + 18, {
+          const opts = getRenderOptionsForDino(targetSpecies.id, undefined, equippedOutfit)
+          drawBlockyDino(ctx, w / 2, h / 2 + 20, {
             ...opts,
-            scale: (opts.scale ?? 1) * 1.9,
+            scale: (opts.scale ?? 1) * 1.8,
             walkPhase: t * 2,
-            happyBounce: Math.abs(Math.sin(t * 1.8)) * 10,
+            happyBounce: Math.abs(Math.sin(t * 1.8)) * 9,
           })
         }
       }
@@ -220,15 +223,13 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
     }
     raf = requestAnimationFrame(renderReveal)
     return () => cancelAnimationFrame(raf)
-  }, [phase, targetSpecies.id, targetSpecies.rarity])
+  }, [phase, targetSpecies.id, targetSpecies.rarity, dinoOutfitsBySpecies])
 
   const startSpin = () => {
     if (phase !== 'ready') return
     soundEngine.unlock()
     setPhase('spinning')
 
-    // Wedge 0 center is at rotation angle 0. Pointer is at top (-PI/2).
-    // So wedge 0 aligns with top pointer when angleRef === -PI/2 (mod 2*PI).
     const sliceArc = (Math.PI * 2) / wheelSpecies.length
     const jitter = (Math.random() - 0.5) * sliceArc * 0.36
     const fullSpins = 5 * Math.PI * 2
@@ -241,7 +242,6 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
     const animateSpin = (now: number) => {
       const elapsed = now - startMs
       const p = Math.min(1, elapsed / durationMs)
-      // Smooth cubic-quartic ease out like a heavy game-show wheel
       const eased = 1 - Math.pow(1 - p, 3.6)
       const current = startAngle + (targetAngle - startAngle) * eased
       angleRef.current = current
@@ -304,7 +304,11 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
           <div className="hatch-reveal-panel">
             <div
               className="rarity-pill-banner"
-              style={{ backgroundColor: rarityInfo.bg, borderColor: rarityInfo.color, color: rarityInfo.color }}
+              style={{
+                backgroundColor: rarityInfo.bg,
+                borderColor: rarityInfo.color,
+                color: rarityInfo.color,
+              }}
             >
               {rarityInfo.label.toUpperCase()} DINO HATCHED!
             </div>
@@ -313,39 +317,76 @@ export const HatchWheelModal: React.FC<HatchWheelModalProps> = ({ egg, onComplet
               {targetSpecies.name}
             </h2>
 
-            <div className="star-rating-row" id="hatched-star-rating" aria-label={`${targetSpecies.stars} Star ${rarityInfo.label}`}>
+            <div
+              className="star-rating-row"
+              id="hatched-star-rating"
+              aria-label={`${targetSpecies.stars} Star ${rarityInfo.label}`}
+            >
               {[1, 2, 3, 4, 5].map((n) => (
-                <span
-                  key={n}
-                  className={`hatch-star ${n <= visibleStars ? 'lit' : 'dim'}`}
-                >
+                <span key={n} className={`hatch-star ${n <= visibleStars ? 'lit' : 'dim'}`}>
                   ★
                 </span>
               ))}
             </div>
 
-            <canvas ref={revealCanvasRef} width={280} height={190} className="reveal-canvas" />
+            <canvas ref={revealCanvasRef} width={280} height={180} className="reveal-canvas" />
 
             <div className="hatched-meta-tags">
               <span className="meta-chip">
-                {targetSpecies.diet === 'herbivore' ? '🌿 Vegetarian (Herbivore)' : '🥩 Meat-Eater (Carnivore)'}
+                {targetSpecies.diet === 'herbivore' ? '🌿 Herbivore' : '🥩 Carnivore'}
               </span>
-              <span className="meta-chip">🎟️ ${targetSpecies.baseTicketValue} / visitor</span>
+              <span className="meta-chip">🎟️ ${targetSpecies.baseTicketValue} / visit</span>
+              <span className="meta-chip">
+                🏞️ Enclosure: {currentCount}/{MAX_DINOS_PER_PIT}
+              </span>
             </div>
 
             <p className="hatched-fact">“{targetSpecies.fact}”</p>
 
-            <button
-              id="btn-send-to-pen"
-              type="button"
-              className="primary-cta-btn"
-              onClick={() => {
-                soundEngine.playTap()
-                onCompleteHatch(targetSpecies)
-              }}
-            >
-              🦕 Send to Exhibit Pen!
-            </button>
+            {isEnclosureFull ? (
+              <div className="full-enclosure-box" id="enclosure-full-sell-notice">
+                <p className="full-enclosure-text">
+                  ⚠️ Your <strong>{targetSpecies.name}</strong> enclosure is already full (
+                  {MAX_DINOS_PER_PIT}/{MAX_DINOS_PER_PIT})! Sell this extra dino for bonus cash!
+                </p>
+                <button
+                  id="btn-sell-hatched-dino"
+                  type="button"
+                  className="primary-cta-btn gold-cta-btn"
+                  onClick={() => {
+                    soundEngine.playCoin(true)
+                    onSellHatched(targetSpecies, sellPrice)
+                  }}
+                >
+                  💰 Sell {targetSpecies.name} (+${sellPrice})
+                </button>
+              </div>
+            ) : (
+              <div className="hatch-action-pair">
+                <button
+                  id="btn-send-to-pen"
+                  type="button"
+                  className="primary-cta-btn"
+                  onClick={() => {
+                    soundEngine.playTap()
+                    onCompleteHatch(targetSpecies)
+                  }}
+                >
+                  🦕 Send to Enclosure! ({currentCount + 1}/{MAX_DINOS_PER_PIT})
+                </button>
+                <button
+                  id="btn-sell-hatched-dino"
+                  type="button"
+                  className="secondary-action-btn"
+                  onClick={() => {
+                    soundEngine.playCoin()
+                    onSellHatched(targetSpecies, sellPrice)
+                  }}
+                >
+                  💰 Sell Instead (+${sellPrice})
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

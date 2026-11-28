@@ -26,6 +26,17 @@ export type DinoFrame =
 
 export type DinoSpecialFeature = 'none' | 'crown_spikes' | 'back_plates' | 'feathered_crest' | 'club_tail'
 
+export type DinoOutfitId =
+  | 'none'
+  | 'bowtie'
+  | 'party_hat'
+  | 'shades'
+  | 'pirate'
+  | 'scarf'
+  | 'ranger_hat'
+  | 'crown'
+  | 'super_cape'
+
 export interface DinoSpecies {
   id: string
   name: string
@@ -154,10 +165,10 @@ export interface NetTier {
 
 export interface ExhibitPlotConfig {
   index: number
-  section: DinoDiet
+  section: DinoDiet | 'custom'
+  /** Dedicated dinosaur species ID assigned to this enclosure (null for custom showcase) */
+  speciesId: string | null
   name: string
-  buyCost: number
-  defaultUnlocked: boolean
 }
 
 export interface EggBagUpgrade {
@@ -177,6 +188,9 @@ export interface GameSaveState {
   unlockedHats: CosmeticHatId[]
   unlockedOutfits: CosmeticOutfitId[]
   unlockedAccessories: CosmeticAccessoryId[]
+  /** Unlocked Dino Outfits & equipped outfit per speciesId (or 'custom') */
+  unlockedDinoOutfits: DinoOutfitId[]
+  dinoOutfitsBySpecies: Record<string, DinoOutfitId>
   money: number
   xp: number
   level: number
@@ -184,7 +198,6 @@ export interface GameSaveState {
   maxEggSlots: number
   eggInventory: SpeckledEgg[]
   incubators: IncubatorSlot[]
-  unlockedPits: number[]
   dinos: HatchedDino[]
   unlockedSpeciesIds: string[]
   customDinos: CustomDinoConfig[]

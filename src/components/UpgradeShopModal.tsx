@@ -1,11 +1,5 @@
 import React, { useState } from 'react'
-import {
-  DINO_SPECIES,
-  EGG_BAG_UPGRADES,
-  EXHIBIT_PLOTS,
-  NET_TIERS,
-  RARITY_META,
-} from '../data/dinos'
+import { DINO_SPECIES, EGG_BAG_UPGRADES, NET_TIERS, RARITY_META } from '../data/dinos'
 import { getCatchChancePct, getTierProbabilitiesForLevel } from '../engine/progression'
 import type { GameSaveState, RarityTier } from '../types/game'
 import { soundEngine } from '../utils/sound'
@@ -15,7 +9,6 @@ interface UpgradeShopModalProps {
   sandboxUnlockAll: boolean
   onBuyNetUpgrade: (level: number, cost: number) => void
   onBuyEggBagSlot: (newMaxSlots: number, cost: number) => void
-  onBuyExhibitPit: (pitIndex: number, cost: number) => void
   onBuyIncubator: (slotIndex: number, cost: number) => void
   onClose: () => void
 }
@@ -25,15 +18,11 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
   sandboxUnlockAll,
   onBuyNetUpgrade,
   onBuyEggBagSlot,
-  onBuyExhibitPit,
   onBuyIncubator,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'gear' | 'exhibits' | 'incubators' | 'dinopedia'>('gear')
+  const [tab, setTab] = useState<'gear' | 'incubators' | 'dinopedia'>('gear')
   const levelOdds = getTierProbabilitiesForLevel(save.level)
-
-  const herbivorePlots = EXHIBIT_PLOTS.filter((p) => p.section === 'herbivore')
-  const carnivorePlots = EXHIBIT_PLOTS.filter((p) => p.section === 'carnivore')
 
   return (
     <div className="modal-backdrop" id="modal-shop">
@@ -42,7 +31,7 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
           <div>
             <h2 className="modal-title">🏪 Dino Zoo Shop &amp; Dinopedia</h2>
             <p className="modal-subtitle">
-              Upgrade nets &amp; egg slots (up to 5), expand exhibits, buy lab incubators &amp; track 20 dinos!
+              Upgrade nets &amp; egg slots (up to 5), unlock Lab Incubators, and track all 20 dinos!
             </p>
           </div>
           <div className="header-right-cluster">
@@ -64,17 +53,6 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
             }}
           >
             🕸️ Nets &amp; Egg Bag
-          </button>
-          <button
-            id="tab-shop-exhibits"
-            type="button"
-            className={`tab-btn ${tab === 'exhibits' ? 'active' : ''}`}
-            onClick={() => {
-              soundEngine.playTap()
-              setTab('exhibits')
-            }}
-          >
-            🏞️ Exhibits ({save.unlockedPits.length}/{EXHIBIT_PLOTS.length})
           </button>
           <button
             id="tab-shop-incubators"
@@ -196,101 +174,9 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
             </div>
           )}
 
-          {tab === 'exhibits' && (
-            <div className="shop-list">
-              <div className="shop-section-heading">🌿 West Wing — Herbivore Valley Exhibits</div>
-              {herbivorePlots.map((plot) => {
-                const owned = save.unlockedPits.includes(plot.index)
-                const nextLocked = herbivorePlots.find((p) => !save.unlockedPits.includes(p.index))
-                const isNext = nextLocked?.index === plot.index
-                const canAfford = save.money >= plot.buyCost
-                const dinoCount = save.dinos.filter((d) => d.pitIndex === plot.index).length
-                return (
-                  <div key={plot.index} className={`shop-row ${owned ? 'current-tier' : ''}`}>
-                    <div
-                      className="net-swatch"
-                      style={{ backgroundColor: '#dcfce7', borderColor: '#16a34a' }}
-                    >
-                      🌿
-                    </div>
-                    <div className="shop-row-info">
-                      <div className="shop-row-title">{plot.name}</div>
-                      <div className="shop-row-desc">
-                        {owned
-                          ? `Open in Herbivore Valley (${dinoCount}/3 dinos)`
-                          : 'Expand Herbivore Valley to house up to 3 more plant-eating dinos!'}
-                      </div>
-                    </div>
-                    {owned ? (
-                      <span className="status-badge owned">Open ✓</span>
-                    ) : (
-                      <button
-                        id={`btn-buy-pit-${plot.index}`}
-                        type="button"
-                        className="buy-btn"
-                        disabled={!isNext || !canAfford}
-                        onClick={() => {
-                          soundEngine.playCoin()
-                          onBuyExhibitPit(plot.index, plot.buyCost)
-                        }}
-                      >
-                        {isNext ? `Buy $${plot.buyCost}` : 'Locked'}
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-
-              <div className="shop-section-heading" style={{ marginTop: 8 }}>
-                🥩 East Wing — Carnivore Canyon Exhibits
-              </div>
-              {carnivorePlots.map((plot) => {
-                const owned = save.unlockedPits.includes(plot.index)
-                const nextLocked = carnivorePlots.find((p) => !save.unlockedPits.includes(p.index))
-                const isNext = nextLocked?.index === plot.index
-                const canAfford = save.money >= plot.buyCost
-                const dinoCount = save.dinos.filter((d) => d.pitIndex === plot.index).length
-                return (
-                  <div key={plot.index} className={`shop-row ${owned ? 'current-tier' : ''}`}>
-                    <div
-                      className="net-swatch"
-                      style={{ backgroundColor: '#fee2e2', borderColor: '#dc2626' }}
-                    >
-                      🥩
-                    </div>
-                    <div className="shop-row-info">
-                      <div className="shop-row-title">{plot.name}</div>
-                      <div className="shop-row-desc">
-                        {owned
-                          ? `Open in Carnivore Canyon (${dinoCount}/3 dinos)`
-                          : 'Expand Carnivore Canyon to house up to 3 more meat-eating dinos!'}
-                      </div>
-                    </div>
-                    {owned ? (
-                      <span className="status-badge owned">Open ✓</span>
-                    ) : (
-                      <button
-                        id={`btn-buy-pit-${plot.index}`}
-                        type="button"
-                        className="buy-btn"
-                        disabled={!isNext || !canAfford}
-                        onClick={() => {
-                          soundEngine.playCoin()
-                          onBuyExhibitPit(plot.index, plot.buyCost)
-                        }}
-                      >
-                        {isNext ? `Buy $${plot.buyCost}` : 'Locked'}
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
           {tab === 'incubators' && (
             <div className="shop-list">
-              <div className="shop-section-heading">🧪 Hatchery Lab Incubator Pods</div>
+              <div className="shop-section-heading">🧪 Off-Site Hatchery Lab Incubator Pods</div>
               {save.incubators.map((slot) => {
                 const nextLockedIndex = save.incubators.find((s) => !s.unlocked)?.index
                 const isNext = slot.index === nextLockedIndex

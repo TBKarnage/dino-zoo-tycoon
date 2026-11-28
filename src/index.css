@@ -263,17 +263,16 @@ body,
 /* TOP ALERTS & POPUPS */
 .top-alert-banner {
   position: absolute;
-  top: 40px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 9px 18px;
-  border-radius: 16px;
-  font-size: 14px;
+  top: 44px;
+  left: 12px;
+  padding: 8px 14px;
+  border-radius: 15px;
+  font-size: 13px;
   font-weight: 800;
   z-index: 15;
   cursor: pointer;
-  max-width: calc(100% - 24px);
-  text-align: center;
+  max-width: min(365px, calc(100% - 24px));
+  text-align: left;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   animation: alertGlow 1.4s ease-in-out infinite;
 }
@@ -410,6 +409,38 @@ body,
   line-height: 1.35;
   color: #57534e;
   font-weight: 700;
+}
+
+.sign-empty-msg {
+  margin: 6px 0 2px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #78350f;
+}
+
+.full-enclosure-box {
+  width: 100%;
+  background: #fffbeb;
+  border: 2px solid #f59e0b;
+  border-radius: 16px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.full-enclosure-text {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #92400e;
+}
+
+.hatch-action-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
 }
 
 .floating-toast {

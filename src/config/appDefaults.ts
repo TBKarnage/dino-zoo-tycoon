@@ -1,6 +1,6 @@
 export const APP_NAME = 'Dino Zoo Tycoon'
 export const APP_SLUG = 'dino-zoo-tycoon'
-export const APP_VERSION = '1.1.0'
+export const APP_VERSION = '1.2.0'
 
 export interface AppSettings {
   soundEnabled: boolean

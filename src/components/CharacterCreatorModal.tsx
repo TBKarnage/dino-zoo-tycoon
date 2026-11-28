@@ -1,9 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { drawBlockyHuman } from '../canvas/blockyRenderer'
+import {
+  drawBlockyDino,
+  drawBlockyHuman,
+  getRenderOptionsForDino,
+} from '../canvas/blockyRenderer'
 import {
   COSMETIC_ACCESSORIES,
   COSMETIC_HATS,
   COSMETIC_OUTFITS,
+  DINO_OUTFITS,
+  DINO_SPECIES,
   HAIR_COLORS,
   SKIN_TONES,
 } from '../data/dinos'
@@ -11,6 +17,7 @@ import type {
   CosmeticAccessoryId,
   CosmeticHatId,
   CosmeticOutfitId,
+  DinoOutfitId,
   GameSaveState,
   PlayerGender,
 } from '../types/game'
@@ -18,6 +25,8 @@ import { soundEngine } from '../utils/sound'
 
 interface CharacterCreatorModalProps {
   mode: 'initial' | 'wardrobe'
+  initialTab?: 'outfits' | 'hats' | 'packs' | 'dino_outfits'
+  initialDinoSpeciesId?: string
   save: GameSaveState
   sandboxUnlockAll: boolean
   onConfirmInitial: (gender: PlayerGender, skinTone: string, hairColor: string) => void
@@ -27,6 +36,8 @@ interface CharacterCreatorModalProps {
 
 export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
   mode,
+  initialTab = 'outfits',
+  initialDinoSpeciesId,
   save,
   sandboxUnlockAll,
   onConfirmInitial,
@@ -39,7 +50,16 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
   const [previewHat, setPreviewHat] = useState<CosmeticHatId>(save.equippedHat)
   const [previewOutfit, setPreviewOutfit] = useState<CosmeticOutfitId>(save.equippedOutfit)
   const [previewAcc, setPreviewAcc] = useState<CosmeticAccessoryId>(save.equippedAccessory)
-  const [wardrobeTab, setWardrobeTab] = useState<'outfits' | 'hats' | 'packs'>('outfits')
+  const [wardrobeTab, setWardrobeTab] = useState<'outfits' | 'hats' | 'packs' | 'dino_outfits'>(
+    initialTab,
+  )
+
+  const defaultSpecies =
+    initialDinoSpeciesId ?? save.unlockedSpeciesIds[0] ?? DINO_SPECIES[4].id
+  const [selectedDinoId, setSelectedDinoId] = useState<string>(defaultSpecies)
+  const [previewDinoOutfit, setPreviewDinoOutfit] = useState<DinoOutfitId>(
+    save.dinoOutfitsBySpecies[defaultSpecies] ?? 'none',
+  )
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
@@ -51,30 +71,52 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
         const ctx = canvas.getContext('2d')
         if (ctx) {
           ctx.clearRect(0, 0, canvas.width, canvas.height)
-          ctx.fillStyle = '#d1fae5'
+          ctx.fillStyle = wardrobeTab === 'dino_outfits' ? '#fef3c7' : '#d1fae5'
           ctx.beginPath()
-          ctx.ellipse(canvas.width / 2, 134, 48, 14, 0, 0, Math.PI * 2)
+          ctx.ellipse(canvas.width / 2, 134, 52, 14, 0, 0, Math.PI * 2)
           ctx.fill()
 
           const phase = performance.now() * 0.005
-          drawBlockyHuman(ctx, canvas.width / 2, 106, {
-            gender: previewGender,
-            skinTone: previewSkin,
-            hairColor: previewHair,
-            hatId: previewHat,
-            outfitId: previewOutfit,
-            accessoryId: previewAcc,
-            walkPhase: Math.sin(phase) * 0.8,
-            scale: 1.85,
-            netLevel: save.netLevel,
-          })
+          if (wardrobeTab === 'dino_outfits' && mode === 'wardrobe') {
+            const opts = getRenderOptionsForDino(selectedDinoId, undefined, previewDinoOutfit)
+            drawBlockyDino(ctx, canvas.width / 2, 108, {
+              ...opts,
+              scale: (opts.scale ?? 1) * 1.55,
+              walkPhase: phase * 1.6,
+              happyBounce: Math.abs(Math.sin(phase * 1.3)) * 5,
+            })
+          } else {
+            drawBlockyHuman(ctx, canvas.width / 2, 106, {
+              gender: previewGender,
+              skinTone: previewSkin,
+              hairColor: previewHair,
+              hatId: previewHat,
+              outfitId: previewOutfit,
+              accessoryId: previewAcc,
+              walkPhase: Math.sin(phase) * 0.8,
+              scale: 1.85,
+              netLevel: save.netLevel,
+            })
+          }
         }
       }
       raf = requestAnimationFrame(render)
     }
     raf = requestAnimationFrame(render)
     return () => cancelAnimationFrame(raf)
-  }, [previewGender, previewSkin, previewHair, previewHat, previewOutfit, previewAcc, save.netLevel])
+  }, [
+    mode,
+    wardrobeTab,
+    selectedDinoId,
+    previewDinoOutfit,
+    previewGender,
+    previewSkin,
+    previewHair,
+    previewHat,
+    previewOutfit,
+    previewAcc,
+    save.netLevel,
+  ])
 
   const handleGenderChange = (g: PlayerGender) => {
     soundEngine.playTap()
@@ -148,18 +190,57 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
     }
   }
 
+  const handleDinoOutfitAction = (outfitId: DinoOutfitId, cost: number) => {
+    soundEngine.playTap()
+    setPreviewDinoOutfit(outfitId)
+    const owned = sandboxUnlockAll || save.unlockedDinoOutfits.includes(outfitId)
+    if (owned) {
+      onUpdateWardrobe({
+        dinoOutfitsBySpecies: {
+          ...save.dinoOutfitsBySpecies,
+          [selectedDinoId]: outfitId,
+        },
+      })
+    } else if (save.money >= cost) {
+      soundEngine.playCoin()
+      onUpdateWardrobe({
+        money: save.money - cost,
+        unlockedDinoOutfits: [...save.unlockedDinoOutfits, outfitId],
+        dinoOutfitsBySpecies: {
+          ...save.dinoOutfitsBySpecies,
+          [selectedDinoId]: outfitId,
+        },
+      })
+    }
+  }
+
+  const handleApplyDinoOutfitToAll = () => {
+    const owned = sandboxUnlockAll || save.unlockedDinoOutfits.includes(previewDinoOutfit)
+    if (!owned) return
+    soundEngine.playCatchSuccess()
+    const nextMap: Record<string, DinoOutfitId> = { ...save.dinoOutfitsBySpecies, custom: previewDinoOutfit }
+    for (const sp of DINO_SPECIES) {
+      nextMap[sp.id] = previewDinoOutfit
+    }
+    onUpdateWardrobe({ dinoOutfitsBySpecies: nextMap })
+  }
+
+  const equippedForSelectedDino = save.dinoOutfitsBySpecies[selectedDinoId] ?? 'none'
+
   return (
     <div className="modal-backdrop" id="modal-character">
       <div className="modal-card character-modal-card">
         <div className="modal-header">
           <div>
             <h2 className="modal-title">
-              {mode === 'initial' ? '🦕 Welcome to Dino Zoo Tycoon!' : '👕 Zookeeper Wardrobe'}
+              {mode === 'initial'
+                ? '🦕 Welcome to Dino Zoo Tycoon!'
+                : '👕 Zookeeper & Dino Wardrobe'}
             </h2>
             <p className="modal-subtitle">
               {mode === 'initial'
                 ? 'Customize your rounded-blocky zookeeper before entering your Dino Zoo!'
-                : 'Customize skin, hair, 10 outfits, 10 hats & 6 backpacks with live preview!'}
+                : 'Style your zookeeper AND dress up your dinosaurs in fun outfits!'}
             </p>
           </div>
           {mode === 'wardrobe' && onClose && (
@@ -171,68 +252,105 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
 
         <div className="character-preview-row">
           <div className="character-stage">
-            <canvas ref={canvasRef} width={170} height={154} className="character-canvas" />
+            <canvas ref={canvasRef} width={175} height={152} className="character-canvas" />
             {mode === 'wardrobe' && <div className="wallet-pill">💵 ${save.money}</div>}
           </div>
 
           <div className="character-gender-col">
-            <span className="section-mini-label">Zookeeper Style</span>
-            <div className="gender-btn-pair">
-              <button
-                id="btn-choose-boy"
-                type="button"
-                className={`choice-pill-btn ${previewGender === 'boy' ? 'selected' : ''}`}
-                onClick={() => handleGenderChange('boy')}
-              >
-                👦 Boy Ranger
-              </button>
-              <button
-                id="btn-choose-girl"
-                type="button"
-                className={`choice-pill-btn ${previewGender === 'girl' ? 'selected' : ''}`}
-                onClick={() => handleGenderChange('girl')}
-              >
-                👧 Girl Ranger
-              </button>
-            </div>
-
-            <div className="swatch-labeled-row">
-              <span className="section-mini-label">Skin</span>
-              <div className="swatch-row">
-                {SKIN_TONES.map((tone) => (
+            {wardrobeTab === 'dino_outfits' && mode === 'wardrobe' ? (
+              <>
+                <span className="section-mini-label">Choose Dinosaur to Dress</span>
+                <select
+                  id="select-dino-dress-species"
+                  className="text-input"
+                  value={selectedDinoId}
+                  onChange={(e) => {
+                    const nextId = e.target.value
+                    setSelectedDinoId(nextId)
+                    setPreviewDinoOutfit(save.dinoOutfitsBySpecies[nextId] ?? 'none')
+                  }}
+                >
+                  {DINO_SPECIES.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.diet === 'herbivore' ? '🌿' : '🥩'} {sp.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="starter-tip">
+                  Tap any Dino Outfit below to preview live on your dinosaur! Unlocked outfits can be worn by any dino!
+                </p>
+                {(sandboxUnlockAll || save.unlockedDinoOutfits.includes(previewDinoOutfit)) && (
                   <button
-                    key={tone}
+                    id="btn-apply-outfit-all-dinos"
                     type="button"
-                    className={`color-dot ${previewSkin === tone ? 'selected' : ''}`}
-                    style={{ backgroundColor: tone }}
-                    onClick={() => handleSkinChange(tone)}
-                    aria-label={`Skin tone ${tone}`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="swatch-labeled-row">
-              <span className="section-mini-label">Hair</span>
-              <div className="swatch-row">
-                {HAIR_COLORS.map((color) => (
+                    className="secondary-action-btn"
+                    onClick={handleApplyDinoOutfitToAll}
+                  >
+                    ✨ Equip on ALL Dinosaurs
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="section-mini-label">Zookeeper Style</span>
+                <div className="gender-btn-pair">
                   <button
-                    key={color}
+                    id="btn-choose-boy"
                     type="button"
-                    className={`color-dot ${previewHair === color ? 'selected' : ''}`}
-                    style={{ backgroundColor: color }}
-                    onClick={() => handleHairChange(color)}
-                    aria-label={`Hair color ${color}`}
-                  />
-                ))}
-              </div>
-            </div>
+                    className={`choice-pill-btn ${previewGender === 'boy' ? 'selected' : ''}`}
+                    onClick={() => handleGenderChange('boy')}
+                  >
+                    👦 Boy Ranger
+                  </button>
+                  <button
+                    id="btn-choose-girl"
+                    type="button"
+                    className={`choice-pill-btn ${previewGender === 'girl' ? 'selected' : ''}`}
+                    onClick={() => handleGenderChange('girl')}
+                  >
+                    👧 Girl Ranger
+                  </button>
+                </div>
 
-            {mode === 'initial' && (
-              <p className="starter-tip">
-                Explore <strong>Herbivore Valley</strong> &amp; <strong>Carnivore Canyon</strong>, hatch eggs inside your{' '}
-                <strong>Hatchery Lab</strong>, and keep hungry dinos well fed!
-              </p>
+                <div className="swatch-labeled-row">
+                  <span className="section-mini-label">Skin</span>
+                  <div className="swatch-row">
+                    {SKIN_TONES.map((tone) => (
+                      <button
+                        key={tone}
+                        type="button"
+                        className={`color-dot ${previewSkin === tone ? 'selected' : ''}`}
+                        style={{ backgroundColor: tone }}
+                        onClick={() => handleSkinChange(tone)}
+                        aria-label={`Skin tone ${tone}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="swatch-labeled-row">
+                  <span className="section-mini-label">Hair</span>
+                  <div className="swatch-row">
+                    {HAIR_COLORS.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        className={`color-dot ${previewHair === color ? 'selected' : ''}`}
+                        style={{ backgroundColor: color }}
+                        onClick={() => handleHairChange(color)}
+                        aria-label={`Hair color ${color}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {mode === 'initial' && (
+                  <p className="starter-tip">
+                    Every one of the <strong>20 dinosaurs</strong> has its own enclosure across{' '}
+                    <strong>Herbivore Valley</strong> &amp; <strong>Carnivore Canyon</strong>!
+                  </p>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -262,7 +380,15 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
                 className={`tab-btn ${wardrobeTab === 'packs' ? 'active' : ''}`}
                 onClick={() => setWardrobeTab('packs')}
               >
-                🎒 Packs &amp; Capes ({COSMETIC_ACCESSORIES.length})
+                🎒 Packs ({COSMETIC_ACCESSORIES.length})
+              </button>
+              <button
+                id="tab-wardrobe-dino-outfits"
+                type="button"
+                className={`tab-btn ${wardrobeTab === 'dino_outfits' ? 'active' : ''}`}
+                onClick={() => setWardrobeTab('dino_outfits')}
+              >
+                🦖 Dino Outfits ({DINO_OUTFITS.length})
               </button>
             </div>
 
@@ -338,6 +464,32 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
                         <span className="cosmetic-name">{acc.name}</span>
                         <span className={`cosmetic-tag ${owned ? 'owned' : canAfford ? 'buyable' : 'locked'}`}>
                           {equipped ? 'Equipped ✓' : owned ? 'Equip' : `$${acc.cost}`}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {wardrobeTab === 'dino_outfits' && (
+                <div className="cosmetic-strip">
+                  {DINO_OUTFITS.map((outfit) => {
+                    const owned = sandboxUnlockAll || save.unlockedDinoOutfits.includes(outfit.id)
+                    const equipped = equippedForSelectedDino === outfit.id
+                    const previewing = previewDinoOutfit === outfit.id
+                    const canAfford = save.money >= outfit.cost
+                    return (
+                      <button
+                        key={outfit.id}
+                        id={`btn-dino-outfit-${outfit.id}`}
+                        type="button"
+                        className={`cosmetic-card ${equipped ? 'equipped' : ''} ${previewing ? 'previewing' : ''}`}
+                        onClick={() => handleDinoOutfitAction(outfit.id, outfit.cost)}
+                      >
+                        <span className="cosmetic-emoji">{outfit.badge}</span>
+                        <span className="cosmetic-name">{outfit.name}</span>
+                        <span className={`cosmetic-tag ${owned ? 'owned' : canAfford ? 'buyable' : 'locked'}`}>
+                          {equipped ? 'Worn ✓' : owned ? 'Put On' : `$${outfit.cost}`}
                         </span>
                       </button>
                     )

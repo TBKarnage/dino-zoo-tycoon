@@ -5,6 +5,7 @@ import type {
   CosmeticOutfitId,
   CustomDinoPaymentPreset,
   DinoFrame,
+  DinoOutfitId,
   DinoSpecialFeature,
   DinoSpecies,
   EggBagUpgrade,
@@ -116,7 +117,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#84cc16',
     secondaryColor: '#4d7c0f',
     bellyColor: '#ecfccb',
-    sizeScale: 0.82,
+    sizeScale: 0.85,
   },
   {
     id: 'coelophysis',
@@ -132,7 +133,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#f97316',
     secondaryColor: '#9a3412',
     bellyColor: '#ffedd5',
-    sizeScale: 0.9,
+    sizeScale: 0.92,
   },
 
   // RARE (2 Stars)
@@ -150,7 +151,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#38bdf8',
     secondaryColor: '#0284c7',
     bellyColor: '#e0f2fe',
-    sizeScale: 1.08,
+    sizeScale: 1.06,
   },
   {
     id: 'velociraptor',
@@ -182,7 +183,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#2dd4bf',
     secondaryColor: '#f43f5e',
     bellyColor: '#ccfbf1',
-    sizeScale: 1.1,
+    sizeScale: 1.08,
   },
   {
     id: 'dilophosaurus',
@@ -232,7 +233,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#a78bfa',
     secondaryColor: '#6d28d9',
     bellyColor: '#ede9fe',
-    sizeScale: 1.08,
+    sizeScale: 1.06,
   },
   {
     id: 'iguanodon',
@@ -248,7 +249,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#10b981',
     secondaryColor: '#065f46',
     bellyColor: '#d1fae5',
-    sizeScale: 1.08,
+    sizeScale: 1.06,
   },
   {
     id: 'carnotaurus',
@@ -264,7 +265,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#f43f5e',
     secondaryColor: '#9f1239',
     bellyColor: '#ffe4e6',
-    sizeScale: 1.12,
+    sizeScale: 1.1,
   },
   {
     id: 'baryonyx',
@@ -280,7 +281,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#0ea5e9',
     secondaryColor: '#0369a1',
     bellyColor: '#e0f2fe',
-    sizeScale: 1.12,
+    sizeScale: 1.1,
   },
   {
     id: 'allosaurus',
@@ -296,10 +297,10 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#ef4444',
     secondaryColor: '#7f1d1d',
     bellyColor: '#fee2e2',
-    sizeScale: 1.16,
+    sizeScale: 1.12,
   },
 
-  // LEGENDARY (4 Stars) — High tier! Impossible at Level 1!
+  // LEGENDARY (4 Stars)
   {
     id: 'brachiosaurus',
     name: 'Brachiosaurus',
@@ -314,7 +315,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#60a5fa',
     secondaryColor: '#1d4ed8',
     bellyColor: '#dbeafe',
-    sizeScale: 1.24,
+    sizeScale: 1.18,
   },
   {
     id: 'diplodocus',
@@ -330,7 +331,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#4ade80',
     secondaryColor: '#15803d',
     bellyColor: '#dcfce7',
-    sizeScale: 1.22,
+    sizeScale: 1.16,
   },
   {
     id: 'trex',
@@ -346,7 +347,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#f59e0b',
     secondaryColor: '#b45309',
     bellyColor: '#fef3c7',
-    sizeScale: 1.24,
+    sizeScale: 1.18,
   },
 
   // MYTHIC (5 Stars)
@@ -364,7 +365,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#ec4899',
     secondaryColor: '#06b6d4',
     bellyColor: '#fce7f3',
-    sizeScale: 1.28,
+    sizeScale: 1.22,
   },
   {
     id: 'therizinosaurus',
@@ -380,7 +381,7 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#14b8a6',
     secondaryColor: '#facc15',
     bellyColor: '#ccfbf1',
-    sizeScale: 1.25,
+    sizeScale: 1.2,
   },
   {
     id: 'giganotosaurus',
@@ -396,13 +397,50 @@ export const DINO_SPECIES: DinoSpecies[] = [
     primaryColor: '#dc2626',
     secondaryColor: '#facc15',
     bellyColor: '#fef2f2',
-    sizeScale: 1.3,
+    sizeScale: 1.22,
   },
 ]
 
 export const DINO_BY_ID: Record<string, DinoSpecies> = Object.fromEntries(
   DINO_SPECIES.map((s) => [s.id, s]),
 )
+
+const HERBIVORE_SPECIES = DINO_SPECIES.filter((s) => s.diet === 'herbivore')
+const CARNIVORE_SPECIES = DINO_SPECIES.filter((s) => s.diet === 'carnivore')
+
+/**
+ * 20 Dedicated Free Enclosures (10 Herbivores on West + 10 Carnivores on East)
+ * + 1 Bonus Custom Dino Showcase Enclosure (index 20) at the North Plaza!
+ */
+export const EXHIBIT_PLOTS: ExhibitPlotConfig[] = [
+  ...HERBIVORE_SPECIES.map((sp, i) => ({
+    index: i,
+    section: 'herbivore' as const,
+    speciesId: sp.id,
+    name: `Herbivore Enclosure #${i + 1}`,
+  })),
+  ...CARNIVORE_SPECIES.map((sp, i) => ({
+    index: 10 + i,
+    section: 'carnivore' as const,
+    speciesId: sp.id,
+    name: `Carnivore Enclosure #${i + 1}`,
+  })),
+  {
+    index: 20,
+    section: 'custom' as const,
+    speciesId: null,
+    name: 'Custom Dino Showcase',
+  },
+]
+
+export const SPECIES_TO_PIT_INDEX: Record<string, number> = Object.fromEntries(
+  EXHIBIT_PLOTS.filter((p) => p.speciesId !== null).map((p) => [p.speciesId!, p.index]),
+)
+
+export const CUSTOM_SHOWCASE_PIT_INDEX = 20
+export const MAX_DINOS_PER_PIT = 3
+export const HUNGER_FULL_THRESHOLD = 95
+export const VISITOR_WAVE_INTERVAL_SECONDS = 30
 
 export const EGG_SPECK_PALETTE = [
   '#ef4444',
@@ -480,28 +518,6 @@ export const EGG_BAG_UPGRADES: EggBagUpgrade[] = [
   { slots: 5, name: '5-Slot Expedition Egg Pack', cost: 310 },
 ]
 
-/** 12 Exhibit Pits across 2 Dedicated Wings: 6 Herbivore Valley (0..5) + 6 Carnivore Canyon (6..11) */
-export const EXHIBIT_PLOTS: ExhibitPlotConfig[] = [
-  // WEST WING: HERBIVORE VALLEY
-  { index: 0, section: 'herbivore', name: 'Herbivore Pit #1', buyCost: 0, defaultUnlocked: true },
-  { index: 1, section: 'herbivore', name: 'Herbivore Pit #2', buyCost: 95, defaultUnlocked: false },
-  { index: 2, section: 'herbivore', name: 'Herbivore Pit #3', buyCost: 210, defaultUnlocked: false },
-  { index: 3, section: 'herbivore', name: 'Herbivore Pit #4', buyCost: 380, defaultUnlocked: false },
-  { index: 4, section: 'herbivore', name: 'Herbivore Pit #5', buyCost: 620, defaultUnlocked: false },
-  { index: 5, section: 'herbivore', name: 'Herbivore Pit #6', buyCost: 920, defaultUnlocked: false },
-  // EAST WING: CARNIVORE CANYON
-  { index: 6, section: 'carnivore', name: 'Carnivore Pit #1', buyCost: 0, defaultUnlocked: true },
-  { index: 7, section: 'carnivore', name: 'Carnivore Pit #2', buyCost: 110, defaultUnlocked: false },
-  { index: 8, section: 'carnivore', name: 'Carnivore Pit #3', buyCost: 240, defaultUnlocked: false },
-  { index: 9, section: 'carnivore', name: 'Carnivore Pit #4', buyCost: 420, defaultUnlocked: false },
-  { index: 10, section: 'carnivore', name: 'Carnivore Pit #5', buyCost: 680, defaultUnlocked: false },
-  { index: 11, section: 'carnivore', name: 'Carnivore Pit #6', buyCost: 990, defaultUnlocked: false },
-]
-
-export const EXHIBIT_PIT_COUNT = EXHIBIT_PLOTS.length
-export const MAX_DINOS_PER_PIT = 3
-export const HUNGER_FULL_THRESHOLD = 95
-
 export const SKIN_TONES = ['#fde6d2', '#fed7aa', '#f5b882', '#d9935a', '#a66838', '#6b3e26']
 export const HAIR_COLORS = ['#451a03', '#7c2d12', '#d97706', '#facc15', '#1e293b', '#be185d', '#0284c7']
 
@@ -538,6 +554,19 @@ export const COSMETIC_ACCESSORIES: CosmeticItem<CosmeticAccessoryId>[] = [
   { id: 'fossil_pack', name: 'Amber Case', cost: 240, primaryColor: '#d97706', accentColor: '#fde68a', badge: '🦴' },
   { id: 'jetpack', name: 'Lab Jetpack', cost: 420, primaryColor: '#38bdf8', accentColor: '#ef4444', badge: '🚀' },
   { id: 'gold_cape', name: 'Tycoon Cape', cost: 680, primaryColor: '#7c3aed', accentColor: '#fbbf24', badge: '🦸' },
+]
+
+/** Unlockable Outfits & Accessories for your Dinosaurs! */
+export const DINO_OUTFITS: CosmeticItem<DinoOutfitId>[] = [
+  { id: 'none', name: 'Natural Dino', cost: 0, primaryColor: '#94a3b8', accentColor: '#64748b', badge: '🦕' },
+  { id: 'bowtie', name: 'Dapper Bow Tie', cost: 45, primaryColor: '#ef4444', accentColor: '#fef08a', badge: '🎀' },
+  { id: 'party_hat', name: 'Birthday Hat', cost: 65, primaryColor: '#ec4899', accentColor: '#facc15', badge: '🎉' },
+  { id: 'shades', name: 'Cool Shades', cost: 95, primaryColor: '#0f172a', accentColor: '#38bdf8', badge: '🕶️' },
+  { id: 'pirate', name: 'Pirate Bandana', cost: 130, primaryColor: '#dc2626', accentColor: '#ffffff', badge: '🏴‍☠️' },
+  { id: 'scarf', name: 'Cozy Scarf', cost: 160, primaryColor: '#06b6d4', accentColor: '#fef08a', badge: '🧣' },
+  { id: 'ranger_hat', name: 'Mini Safari Hat', cost: 210, primaryColor: '#fde68a', accentColor: '#92400e', badge: '🤠' },
+  { id: 'crown', name: 'Royal Crown', cost: 320, primaryColor: '#fbbf24', accentColor: '#ef4444', badge: '👑' },
+  { id: 'super_cape', name: 'Super Dino Cape', cost: 420, primaryColor: '#dc2626', accentColor: '#fbbf24', badge: '🦸' },
 ]
 
 export const CUSTOM_DINO_NAME_PREFIXES = ['Mega', 'Star', 'Thunder', 'Crystal', 'Solar', 'Turbo', 'Emerald', 'Nova']

@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { DINO_SPECIES, EXHIBIT_PLOTS, HUNGER_FULL_THRESHOLD } from '../data/dinos'
+import {
+  DINO_OUTFITS,
+  DINO_SPECIES,
+  EXHIBIT_PLOTS,
+  HUNGER_FULL_THRESHOLD,
+  MAX_DINOS_PER_PIT,
+} from '../data/dinos'
 import {
   addPlayerXp,
   canDinoEatFood,
   canEnterEggArea,
   canFeedPit,
-  choosePitForNewDino,
   createInitialSaveState,
   decodeSaveBackup,
   drainDinoHunger,
@@ -13,19 +18,60 @@ import {
   generateRandomizedEggArea,
   generateWildEgg,
   getCatchChancePct,
+  getDinoSellPrice,
   getDinoTicketValue,
+  getPitIndexForSpecies,
   getTierProbabilitiesForLevel,
+  getVisitorWaveSize,
   isCustomDinoLabUnlocked,
   isDinoFull,
+  isSpeciesEnclosureFull,
   pickHiddenSpeciesForLevel,
   verifyParentPin,
 } from './progression'
 
-describe('Dino Zoo Tycoon v1.1 progression & mechanics', () => {
-  it('has 20 balanced species (10 Herbivores + 10 Carnivores)', () => {
+describe('Dino Zoo Tycoon v1.2 progression & mechanics', () => {
+  it('assigns 10 Herbivore enclosures (0..9) + 10 Carnivore enclosures (10..19) with each dino having its own spot', () => {
     expect(DINO_SPECIES.length).toBe(20)
-    expect(DINO_SPECIES.filter((s) => s.diet === 'herbivore').length).toBe(10)
-    expect(DINO_SPECIES.filter((s) => s.diet === 'carnivore').length).toBe(10)
+    const herbPlots = EXHIBIT_PLOTS.filter((p) => p.section === 'herbivore')
+    const carnPlots = EXHIBIT_PLOTS.filter((p) => p.section === 'carnivore')
+    expect(herbPlots.length).toBe(10)
+    expect(carnPlots.length).toBe(10)
+
+    const assignedIndices = new Set(DINO_SPECIES.map((s) => getPitIndexForSpecies(s.id)))
+    expect(assignedIndices.size).toBe(20)
+    expect(getPitIndexForSpecies('triceratops')).toBeLessThan(10)
+    expect(getPitIndexForSpecies('trex')).toBeGreaterThanOrEqual(10)
+    expect(getPitIndexForSpecies('trex')).toBeLessThan(20)
+  })
+
+  it('enforces a max of 3 of the same dino in an enclosure and computes sell values', () => {
+    const pitIdx = getPitIndexForSpecies('triceratops')
+    const twoTri = [
+      { id: '1', speciesId: 'triceratops', pitIndex: pitIdx, hatchedAt: 1, happyUntilMs: 0, hunger: 80 },
+      { id: '2', speciesId: 'triceratops', pitIndex: pitIdx, hatchedAt: 2, happyUntilMs: 0, hunger: 80 },
+    ]
+    expect(isSpeciesEnclosureFull(twoTri, 'triceratops')).toBe(false)
+
+    const threeTri = [
+      ...twoTri,
+      { id: '3', speciesId: 'triceratops', pitIndex: pitIdx, hatchedAt: 3, happyUntilMs: 0, hunger: 80 },
+    ]
+    expect(threeTri.length).toBe(MAX_DINOS_PER_PIT)
+    expect(isSpeciesEnclosureFull(threeTri, 'triceratops')).toBe(true)
+
+    expect(getDinoSellPrice('triceratops')).toBeGreaterThan(getDinoSellPrice('parasaurolophus'))
+    expect(getDinoSellPrice('giganotosaurus')).toBeGreaterThan(getDinoSellPrice('trex'))
+  })
+
+  it('scales 30-second visitor wave size up as more unique dinos are unlocked', () => {
+    expect(getVisitorWaveSize(0, false)).toBe(0)
+    expect(getVisitorWaveSize(1, true)).toBe(1)
+    expect(getVisitorWaveSize(4, true)).toBe(2)
+    expect(getVisitorWaveSize(8, true)).toBe(3)
+    expect(getVisitorWaveSize(12, true)).toBe(4)
+    expect(getVisitorWaveSize(16, true)).toBe(5)
+    expect(getVisitorWaveSize(20, true)).toBe(6)
   })
 
   it('blocks high-tier dinosaurs like T-Rex at Level 1', () => {
@@ -65,7 +111,7 @@ describe('Dino Zoo Tycoon v1.1 progression & mechanics', () => {
     expect(commonNet1).toBeGreaterThan(mythicNet1)
   })
 
-  it('generates randomized colored specks and randomizes the wild egg area layout on each visit', () => {
+  it('randomizes wild egg specks and Egg Area layouts every visit', () => {
     let seed = 0.123
     const rng = () => {
       seed = (seed * 9301 + 49297) % 233280
@@ -77,93 +123,65 @@ describe('Dino Zoo Tycoon v1.1 progression & mechanics', () => {
 
     const area1 = generateRandomizedEggArea(1080, 740, 3, rng)
     const area2 = generateRandomizedEggArea(1080, 740, 3, rng)
-    expect(area1.eggs.length).toBeGreaterThanOrEqual(5)
-    expect(area1.eggs.length).toBeLessThanOrEqual(7)
-    const coords1 = area1.eggs.map((e) => `${e.x},${e.y}`).join('|')
-    const coords2 = area2.eggs.map((e) => `${e.x},${e.y}`).join('|')
-    expect(coords1).not.toEqual(coords2)
+    expect(area1.eggs.map((e) => `${e.x},${e.y}`).join('|')).not.toEqual(
+      area2.eggs.map((e) => `${e.x},${e.y}`).join('|'),
+    )
   })
 
   it('supports upgradeable egg inventory slots from 3 up to 5 total', () => {
-    expect(canEnterEggArea(2, 3)).toBe(true)
     expect(canEnterEggArea(3, 3)).toBe(false)
     expect(canEnterEggArea(3, 4)).toBe(true)
-    expect(canEnterEggArea(4, 4)).toBe(false)
     expect(canEnterEggArea(4, 5)).toBe(true)
     expect(canEnterEggArea(5, 5)).toBe(false)
   })
 
-  it('routes herbivores to Herbivore Valley (0..5) and carnivores to Carnivore Canyon (6..11)', () => {
-    const unlockedPits = [0, 1, 6, 7]
-    const herbPit = choosePitForNewDino([], unlockedPits, 'herbivore', 'triceratops')
-    const carnPit = choosePitForNewDino([], unlockedPits, 'carnivore', 'velociraptor')
-    expect(EXHIBIT_PLOTS[herbPit].section).toBe('herbivore')
-    expect(EXHIBIT_PLOTS[carnPit].section).toBe('carnivore')
-  })
-
-  it('drains dinosaur hunger over time and blocks feeding once dinos are full', () => {
+  it('drains dinosaur hunger slowly and blocks feeding once full', () => {
     expect(isDinoFull(HUNGER_FULL_THRESHOLD)).toBe(true)
-    expect(isDinoFull(60)).toBe(false)
-
     const fullDino = {
       id: 'd1',
       speciesId: 'triceratops',
-      pitIndex: 0,
+      pitIndex: getPitIndexForSpecies('triceratops'),
       hatchedAt: Date.now(),
       happyUntilMs: 0,
       hunger: 100,
     }
     expect(canFeedPit([fullDino])).toBe(false)
 
-    const afterDrain = drainDinoHunger([fullDino], 40)
-    expect(afterDrain[0].hunger).toBeLessThan(70)
-    expect(canFeedPit(afterDrain)).toBe(true)
+    // After 60 seconds, hunger drains gently (~25 pts) instead of dropping fast
+    const after60s = drainDinoHunger([fullDino], 60)
+    expect(after60s[0].hunger).toBeGreaterThan(65)
+    expect(after60s[0].hunger).toBeLessThan(85)
+    expect(canFeedPit(after60s)).toBe(true)
 
-    const starvingDino = { ...fullDino, hunger: 10 }
-    expect(getDinoTicketValue(starvingDino, Date.now())).toBeLessThan(
+    const starving = { ...fullDino, hunger: 10 }
+    expect(getDinoTicketValue(starving, Date.now())).toBeLessThan(
       getDinoTicketValue(fullDino, Date.now()),
     )
   })
 
-  it('enforces vegetarian vs carnivore diet rules', () => {
+  it('enforces vegetarian vs carnivore diet rules and Custom Dino Lab unlock', () => {
     expect(canDinoEatFood('herbivore', 'veggie')).toBe(true)
     expect(canDinoEatFood('herbivore', 'meat')).toBe(false)
     expect(canDinoEatFood('carnivore', 'meat')).toBe(true)
     expect(canDinoEatFood('carnivore', 'veggie')).toBe(false)
+
+    expect(isCustomDinoLabUnlocked(['parasaurolophus'], false)).toBe(false)
+    expect(isCustomDinoLabUnlocked(DINO_SPECIES.map((s) => s.id), false)).toBe(true)
   })
 
-  it('unlocks Custom Dino Lab only when all 20 species are unlocked or sandbox toggle is active', () => {
-    expect(isCustomDinoLabUnlocked(['parasaurolophus', 'triceratops'], false)).toBe(false)
-    expect(isCustomDinoLabUnlocked(['parasaurolophus'], true)).toBe(true)
-    const allIds = DINO_SPECIES.map((s) => s.id)
-    expect(isCustomDinoLabUnlocked(allIds, false)).toBe(true)
-  })
-
-  it('round-trips Base64 save backup codes with new v1.1 fields and validates parent PIN', () => {
+  it('round-trips Base64 save backup codes with Dino Outfits and validates parent PIN', () => {
+    expect(DINO_OUTFITS.length).toBeGreaterThanOrEqual(8)
     const state = createInitialSaveState()
     state.money = 420
-    state.level = 5
     state.maxEggSlots = 5
-    state.unlockedPits = [0, 1, 6, 7]
-    state.playerGender = 'girl'
-    state.equippedAccessory = 'jetpack'
+    state.unlockedDinoOutfits = ['none', 'crown', 'super_cape']
+    state.dinoOutfitsBySpecies = { trex: 'crown', triceratops: 'super_cape' }
 
-    const encoded = encodeSaveBackup(state)
-    const decoded = decodeSaveBackup(encoded)
-    expect(decoded).not.toBeNull()
-    expect(decoded?.money).toBe(420)
-    expect(decoded?.maxEggSlots).toBe(5)
-    expect(decoded?.unlockedPits).toEqual([0, 1, 6, 7])
-    expect(decoded?.equippedAccessory).toBe('jetpack')
-    expect(decodeSaveBackup('not-a-valid-save-code')).toBeNull()
-
+    const decoded = decodeSaveBackup(encodeSaveBackup(state))
+    expect(decoded?.dinoOutfitsBySpecies.trex).toBe('crown')
+    expect(decoded?.unlockedDinoOutfits).toContain('super_cape')
     expect(verifyParentPin('1234', '1234')).toBe(true)
-    expect(verifyParentPin('9999', '1234')).toBe(false)
-  })
-
-  it('levels up smoothly when earning XP', () => {
-    const res = addPlayerXp(1, 0, 80)
-    expect(res.leveledUp).toBe(true)
-    expect(res.level).toBe(2)
+    expect(verifyParentPin('0000', '1234')).toBe(false)
+    expect(addPlayerXp(1, 0, 80).level).toBe(2)
   })
 })

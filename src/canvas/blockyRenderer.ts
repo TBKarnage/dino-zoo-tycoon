@@ -11,6 +11,7 @@ import type {
   CosmeticOutfitId,
   CustomDinoConfig,
   DinoFrame,
+  DinoOutfitId,
   DinoSpecialFeature,
   EggSpeck,
   PlayerGender,
@@ -75,6 +76,7 @@ export interface DrawDinoOptions {
   happyBounce?: number
   shadowOnly?: boolean
   specialFeature?: DinoSpecialFeature
+  dinoOutfitId?: DinoOutfitId
 }
 
 export function drawBlockyDino(
@@ -88,6 +90,7 @@ export function drawBlockyDino(
   const walk = opts.walkPhase ?? 0
   const bounce = opts.happyBounce ?? 0
   const shadow = Boolean(opts.shadowOnly)
+  const outfit = shadow ? 'none' : (opts.dinoOutfitId ?? 'none')
 
   const cMain = shadow ? '#0f172a' : opts.primaryColor
   const cSec = shadow ? '#0f172a' : opts.secondaryColor
@@ -107,143 +110,201 @@ export function drawBlockyDino(
 
   ctx.scale(facing * scale, scale)
 
-  const legSwing = Math.sin(walk) * 4
+  const legSwing = Math.sin(walk) * 3.8
   const frame = opts.frame
   const feature = opts.specialFeature ?? 'none'
 
-  // Back leg
-  fillRoundedBlock(ctx, -12 - legSwing * 0.5, 6, 10, 16, 5, cSec, { bevelBottom: botLo })
-
-  // Tail variations
-  if (frame === 'ankylo' || feature === 'club_tail') {
-    fillRoundedBlock(ctx, -30, -4, 18, 10, 5, cMain, { bevelTop: topHi })
-    fillRoundedBlock(ctx, -38, -7, 13, 15, 7, cSec, { bevelTop: topHi, bevelBottom: botLo })
-  } else if (frame === 'whiplong' || frame === 'coelophysis') {
-    fillRoundedBlock(ctx, -38, -1, 28, 8, 4, cMain, { bevelTop: topHi, bevelBottom: botLo })
-  } else {
-    fillRoundedBlock(ctx, -28, -2, 18, 11, 5.5, cMain, { bevelTop: topHi, bevelBottom: botLo })
-  }
-
-  // Back plates / sail / ridge features
-  if (frame === 'plates' || feature === 'back_plates') {
-    fillRoundedBlock(ctx, -14, -22, 9, 12, 4, cSec, { bevelTop: topHi })
-    fillRoundedBlock(ctx, -3, -25, 10, 14, 4.5, cSec, { bevelTop: topHi })
-    fillRoundedBlock(ctx, 8, -21, 8, 11, 4, cSec, { bevelTop: topHi })
-  } else if (frame === 'sail') {
-    fillRoundedBlock(ctx, -16, -28, 28, 20, 10, cSec, { bevelTop: topHi })
-  } else if (frame === 'giga') {
-    fillRoundedBlock(ctx, -13, -19, 7, 8, 3.5, cSec)
-    fillRoundedBlock(ctx, -3, -20, 7, 9, 3.5, cSec)
-    fillRoundedBlock(ctx, 7, -19, 7, 8, 3.5, cSec)
-  }
-
-  // Body block
   const bodyW =
     frame === 'tinyrex' || frame === 'coelophysis'
-      ? 24
+      ? 26
       : frame === 'trex' || frame === 'carno' || frame === 'giga' || frame === 'allo'
-        ? 33
-        : 30
+        ? 34
+        : 31
   const bodyH = frame === 'longneck' || frame === 'whiplong' ? 22 : 21
-  fillRoundedBlock(ctx, -bodyW / 2, -13, bodyW, bodyH, 9, cMain, {
+  const bodyLeft = -bodyW / 2
+
+  // 1. Back leg (deep 6px overlap inside torso so it never disconnects!)
+  fillRoundedBlock(ctx, -12 - legSwing * 0.45, 2, 10, 20, 5, cSec, { bevelBottom: botLo })
+
+  // 2. Tail (always overlaps 6px inside bodyLeft!)
+  if (frame === 'ankylo' || feature === 'club_tail') {
+    fillRoundedBlock(ctx, bodyLeft - 16, -4, 22, 10, 5, cMain, { bevelTop: topHi })
+    fillRoundedBlock(ctx, bodyLeft - 24, -7, 14, 15, 7, cSec, {
+      bevelTop: topHi,
+      bevelBottom: botLo,
+    })
+  } else if (frame === 'whiplong' || frame === 'coelophysis') {
+    fillRoundedBlock(ctx, bodyLeft - 24, -2, 30, 8.5, 4.2, cMain, {
+      bevelTop: topHi,
+      bevelBottom: botLo,
+    })
+  } else {
+    fillRoundedBlock(ctx, bodyLeft - 14, -4, 20, 11, 5.5, cMain, {
+      bevelTop: topHi,
+      bevelBottom: botLo,
+    })
+  }
+
+  // 3. Back plates / sail / ridge spines (always overlap 4–6px inside torso top y=-13!)
+  if (frame === 'plates' || feature === 'back_plates') {
+    fillRoundedBlock(ctx, -14, -22, 9, 13, 4, cSec, { bevelTop: topHi })
+    fillRoundedBlock(ctx, -5, -25, 10, 16, 4.5, cSec, { bevelTop: topHi })
+    fillRoundedBlock(ctx, 4, -21, 8, 12, 4, cSec, { bevelTop: topHi })
+  } else if (frame === 'sail') {
+    fillRoundedBlock(ctx, -15, -28, 26, 21, 10, cSec, { bevelTop: topHi })
+  } else if (frame === 'giga') {
+    fillRoundedBlock(ctx, -14, -19, 7, 10, 3.5, cSec)
+    fillRoundedBlock(ctx, -6, -20, 7, 11, 3.5, cSec)
+    fillRoundedBlock(ctx, 2, -19, 7, 10, 3.5, cSec)
+  }
+
+  // 4. Main Body Block
+  fillRoundedBlock(ctx, bodyLeft, -13, bodyW, bodyH, 9, cMain, {
     bevelTop: topHi,
     bevelBottom: botLo,
   })
 
   if (!shadow) {
-    fillRoundedBlock(ctx, -bodyW / 2 + 5, -6, bodyW - 8, 12, 6, cBelly)
+    fillRoundedBlock(ctx, bodyLeft + 5, -6, bodyW - 9, 12, 6, cBelly)
   }
 
-  // Front leg
-  fillRoundedBlock(ctx, 3 + legSwing * 0.5, 6, 10, 16, 5, cMain, {
+  // Super Dino Cape draped over back!
+  if (outfit === 'super_cape') {
+    fillRoundedBlock(ctx, bodyLeft - 5, -12, bodyW * 0.72, 16, 7, '#dc2626', {
+      bevelTop: 'rgba(255,255,255,0.22)',
+      stroke: '#fbbf24',
+      lineWidth: 1.8,
+    })
+  }
+
+  // 5. Front leg (deep 6px overlap inside torso!)
+  fillRoundedBlock(ctx, 3 + legSwing * 0.45, 2, 10, 20, 5, cMain, {
     bevelTop: topHi,
     bevelBottom: botLo,
   })
 
-  // Neck + Head variations
+  // Anchor coordinates for Dino Outfits (hats, shades, bow tie, scarf)
+  let headTopY = -26
+  let headCenterX = 15
+  let eyeX = 19
+  let eyeY = -19.5
+  let neckAnchorX = 10
+  let neckAnchorY = -10
+
+  // 6. Neck + Head + Arms (EVERY frame uses solid overlapping connectors!)
   if (frame === 'longneck' || frame === 'whiplong') {
     const neckH = frame === 'longneck' ? 28 : 24
-    const neckX = frame === 'whiplong' ? 9 : 6
-    fillRoundedBlock(ctx, neckX, -10 - neckH, 11, neckH + 3, 5.5, cMain, { bevelTop: topHi })
-    fillRoundedBlock(ctx, neckX - 1, -18 - neckH, 19, 13, 6.5, cMain, {
+    const neckX = frame === 'whiplong' ? 8 : 6
+    // Neck deeply embedded down to y=-1 (12px inside body!)
+    fillRoundedBlock(ctx, neckX, -10 - neckH, 11, neckH + 10, 5.5, cMain, { bevelTop: topHi })
+    // Head overlaps top of neck by 5px
+    const hY = -19 - neckH
+    fillRoundedBlock(ctx, neckX - 1, hY, 20, 14, 6.5, cMain, {
       bevelTop: topHi,
       bevelBottom: botLo,
     })
+    headTopY = hY
+    headCenterX = neckX + 9
+    eyeX = neckX + 12
+    eyeY = hY + 6
+    neckAnchorX = neckX + 5.5
+    neckAnchorY = -10 - neckH + 10
+
     if (!shadow) {
       ctx.fillStyle = '#0f172a'
       ctx.beginPath()
-      ctx.arc(neckX + 11, -12 - neckH, 2.3, 0, Math.PI * 2)
+      ctx.arc(eyeX, eyeY, 2.3, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#ffffff'
+      ctx.beginPath()
+      ctx.arc(eyeX + 0.7, eyeY - 0.7, 0.85, 0, Math.PI * 2)
       ctx.fill()
     }
   } else if (frame === 'trihorn') {
+    // Solid neck bridge connecting body to frill & head
+    fillRoundedBlock(ctx, 3, -16, 13, 15, 5, cMain)
     fillRoundedBlock(ctx, 4, -27, 14, 22, 7, cSec, { bevelTop: topHi })
     fillRoundedBlock(ctx, 8, -21, 22, 17, 7.5, cMain, { bevelTop: topHi, bevelBottom: botLo })
-    fillRoundedBlock(ctx, 21, -25, 11, 5, 2.5, shadow ? cMain : '#fef3c7')
-    fillRoundedBlock(ctx, 26, -15, 7, 5, 2.5, shadow ? cMain : '#fef3c7')
+    // Rounded horns firmly rooted inside head!
+    fillRoundedBlock(ctx, 20, -24, 12, 5, 2.5, shadow ? cMain : '#fef3c7')
+    fillRoundedBlock(ctx, 25, -15, 8, 5, 2.5, shadow ? cMain : '#fef3c7')
+
+    headTopY = -23
+    headCenterX = 18
+    eyeX = 20
+    eyeY = -14
+    neckAnchorX = 10
+    neckAnchorY = -7
+
     if (!shadow) {
       ctx.fillStyle = '#0f172a'
       ctx.beginPath()
-      ctx.arc(20, -14, 2.4, 0, Math.PI * 2)
+      ctx.arc(eyeX, eyeY, 2.4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#ffffff'
+      ctx.beginPath()
+      ctx.arc(eyeX + 0.7, eyeY - 0.7, 0.85, 0, Math.PI * 2)
       ctx.fill()
     }
   } else {
     const headY =
       frame === 'trex' || frame === 'carno' || frame === 'sail' || frame === 'giga' || frame === 'allo'
-        ? -29
-        : -26
+        ? -28
+        : -25
     const headW =
       frame === 'giga'
         ? 29
         : frame === 'croc'
-          ? 28
+          ? 27
           : frame === 'trex' || frame === 'sail'
-            ? 26
+            ? 25
             : frame === 'allo'
               ? 24
-              : 20
-    const headH = frame === 'trex' || frame === 'giga' ? 19 : frame === 'croc' ? 14 : 16
+              : 21
+    const headH = frame === 'trex' || frame === 'giga' ? 19 : frame === 'croc' ? 15 : 16
 
-    // Crest / Dome / Frill / Horns
+    // SOLID NECK CONNECTOR BLOCK for EVERY single non-longneck dinosaur!
+    // Spans from 6px inside head down to y=-2 (11px inside torso!) -> ZERO gaps ever!
+    const neckTop = headY + headH - 6
+    const neckHeight = Math.max(10, -2 - neckTop)
+    fillRoundedBlock(ctx, 5, neckTop, 11, neckHeight, 5, cMain, { bevelTop: topHi })
+
+    // Crest / Dome / Frill / Horns (all firmly overlapped into head!)
     if (frame === 'crest') {
-      fillRoundedBlock(ctx, -2, headY - 7, 18, 8, 4, cSec, { bevelTop: topHi })
+      fillRoundedBlock(ctx, -2, headY - 6, 18, 9, 4.5, cSec, { bevelTop: topHi })
     } else if (frame === 'dome') {
-      fillRoundedBlock(ctx, 7, headY - 9, 18, 13, 6.5, cSec, { bevelTop: topHi })
+      fillRoundedBlock(ctx, 7, headY - 8, 17, 13, 6.5, cSec, { bevelTop: topHi })
     } else if (frame === 'frill') {
-      // Twin rounded crests + flared neck frill
-      fillRoundedBlock(ctx, 1, headY + 2, 10, 16, 5, cSec)
-      fillRoundedBlock(ctx, 10, headY - 8, 6, 9, 3, cSec)
-      fillRoundedBlock(ctx, 17, headY - 7, 6, 8, 3, cSec)
+      fillRoundedBlock(ctx, 2, headY + 2, 10, 16, 5, cSec)
+      fillRoundedBlock(ctx, 10, headY - 7, 6, 10, 3, cSec)
+      fillRoundedBlock(ctx, 17, headY - 6, 6, 9, 3, cSec)
     } else if (frame === 'carno' || frame === 'allo' || feature === 'crown_spikes') {
-      fillRoundedBlock(ctx, 9, headY - 7, 6, 9, 3, cSec)
-      fillRoundedBlock(ctx, 16, headY - 6, 6, 8, 3, cSec)
+      fillRoundedBlock(ctx, 9, headY - 6, 6, 10, 3, cSec)
+      fillRoundedBlock(ctx, 16, headY - 5, 6, 9, 3, cSec)
     } else if (
       frame === 'raptor' ||
       frame === 'sprinter' ||
       frame === 'coelophysis' ||
       feature === 'feathered_crest'
     ) {
-      fillRoundedBlock(ctx, 4, headY - 6, 12, 7, 3.5, cSec)
-    }
-
-    // Slender neck for coelophysis / sprinter
-    if (frame === 'coelophysis' || frame === 'sprinter') {
-      fillRoundedBlock(ctx, 7, -19, 8, 14, 4, cMain)
+      fillRoundedBlock(ctx, 4, headY - 5, 13, 8, 4, cSec)
     }
 
     // Main blocky head
-    fillRoundedBlock(ctx, 6, headY, headW, headH, 7.5, cMain, {
+    fillRoundedBlock(ctx, 5, headY, headW, headH, 7.5, cMain, {
       bevelTop: topHi,
       bevelBottom: botLo,
     })
 
-    // Arms / Claws / Thumb Spike
+    // Arms / Claws / Thumb Spike (all firmly rooted inside body!)
     if (frame === 'claws') {
-      fillRoundedBlock(ctx, 11, -6, 14, 6, 3, cSec)
-      fillRoundedBlock(ctx, 21, -9, 9, 3.5, 1.7, shadow ? cMain : '#fef08a')
-      fillRoundedBlock(ctx, 21, -4, 9, 3.5, 1.7, shadow ? cMain : '#fef08a')
+      fillRoundedBlock(ctx, 10, -6, 14, 7, 3.5, cSec)
+      fillRoundedBlock(ctx, 20, -7, 9, 3.2, 1.6, shadow ? cMain : '#fef08a')
+      fillRoundedBlock(ctx, 21, -4.5, 9, 3.2, 1.6, shadow ? cMain : '#fef08a')
+      fillRoundedBlock(ctx, 20, -2, 8, 3.2, 1.6, shadow ? cMain : '#fef08a')
     } else if (frame === 'iguanodon') {
-      fillRoundedBlock(ctx, 12, -4, 11, 7, 3.5, cSec)
-      fillRoundedBlock(ctx, 19, -9, 5, 7, 2.5, shadow ? cMain : '#fef3c7')
+      fillRoundedBlock(ctx, 10, -4, 12, 7, 3.5, cSec)
+      fillRoundedBlock(ctx, 18, -9, 5, 8, 2.5, shadow ? cMain : '#fef3c7')
     } else if (
       frame === 'trex' ||
       frame === 'raptor' ||
@@ -253,20 +314,87 @@ export function drawBlockyDino(
       frame === 'giga' ||
       frame === 'croc'
     ) {
-      fillRoundedBlock(ctx, 11, -5, 10, 6, 3, cSec)
+      fillRoundedBlock(ctx, 10, -5, 10, 6.5, 3, cSec)
     }
 
+    headTopY = headY
+    headCenterX = 5 + headW * 0.48
+    eyeX = frame === 'croc' ? 17 : 18.5
+    eyeY = headY + 6.5
+    neckAnchorX = 11
+    neckAnchorY = neckTop + neckHeight * 0.45
+
     if (!shadow) {
-      const eyeX = frame === 'croc' ? 17 : 19
       ctx.fillStyle = '#0f172a'
       ctx.beginPath()
-      ctx.arc(eyeX, headY + 6.5, 2.5, 0, Math.PI * 2)
+      ctx.arc(eyeX, eyeY, 2.5, 0, Math.PI * 2)
       ctx.fill()
       ctx.fillStyle = '#ffffff'
       ctx.beginPath()
-      ctx.arc(eyeX + 0.8, headY + 5.7, 0.9, 0, Math.PI * 2)
+      ctx.arc(eyeX + 0.8, eyeY - 0.8, 0.9, 0, Math.PI * 2)
       ctx.fill()
     }
+  }
+
+  // 7. Render Equipped Dino Outfits!
+  if (outfit === 'bowtie') {
+    fillRoundedBlock(ctx, neckAnchorX - 6, neckAnchorY - 2, 7, 6, 3, '#ef4444')
+    fillRoundedBlock(ctx, neckAnchorX + 2, neckAnchorY - 2, 7, 6, 3, '#ef4444')
+    fillRoundedBlock(ctx, neckAnchorX - 1, neckAnchorY - 1.5, 5, 5, 2.5, '#fef08a')
+  } else if (outfit === 'scarf') {
+    fillRoundedBlock(ctx, neckAnchorX - 7, neckAnchorY - 2, 16, 6, 3, '#06b6d4')
+    fillRoundedBlock(ctx, neckAnchorX - 3, neckAnchorY - 2, 4, 6, 1.5, '#fef08a')
+    fillRoundedBlock(ctx, neckAnchorX + 2, neckAnchorY + 2, 5, 10, 2.5, '#06b6d4')
+  } else if (outfit === 'shades') {
+    fillRoundedBlock(ctx, eyeX - 6, eyeY - 3, 12, 6, 2.5, '#0f172a', {
+      stroke: '#38bdf8',
+      lineWidth: 1.2,
+    })
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'
+    ctx.fillRect(eyeX - 3.5, eyeY - 1.5, 3, 1.5)
+  } else if (outfit === 'pirate') {
+    fillRoundedBlock(ctx, headCenterX - 9, headTopY - 2, 18, 6, 3, '#dc2626')
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.arc(headCenterX - 4, headTopY + 1, 1.4, 0, Math.PI * 2)
+    ctx.arc(headCenterX + 3, headTopY + 1, 1.4, 0, Math.PI * 2)
+    ctx.fill()
+    // Cute pirate eyepatch over eye
+    fillRoundedBlock(ctx, eyeX - 3, eyeY - 2.8, 6.5, 5.5, 2.5, '#0f172a')
+  } else if (outfit === 'party_hat') {
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(headCenterX, headTopY - 14)
+    ctx.lineTo(headCenterX + 7, headTopY + 1)
+    ctx.lineTo(headCenterX - 7, headTopY + 1)
+    ctx.closePath()
+    ctx.fillStyle = '#ec4899'
+    ctx.fill()
+    ctx.strokeStyle = '#facc15'
+    ctx.lineWidth = 1.6
+    ctx.stroke()
+    ctx.fillStyle = '#fef08a'
+    ctx.beginPath()
+    ctx.arc(headCenterX, headTopY - 14, 3.2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  } else if (outfit === 'ranger_hat') {
+    fillRoundedBlock(ctx, headCenterX - 11, headTopY - 2, 22, 4, 2, '#92400e')
+    fillRoundedBlock(ctx, headCenterX - 7, headTopY - 9, 14, 8, 4, '#fde68a', {
+      bevelTop: 'rgba(255,255,255,0.35)',
+    })
+  } else if (outfit === 'crown') {
+    fillRoundedBlock(ctx, headCenterX - 8, headTopY - 6, 16, 7.5, 2.5, '#fbbf24', {
+      stroke: '#b45309',
+      lineWidth: 1.4,
+    })
+    fillRoundedBlock(ctx, headCenterX - 7, headTopY - 10, 4, 5, 2, '#fbbf24')
+    fillRoundedBlock(ctx, headCenterX - 2, headTopY - 11, 4, 6, 2, '#fbbf24')
+    fillRoundedBlock(ctx, headCenterX + 3, headTopY - 10, 4, 5, 2, '#fbbf24')
+    ctx.fillStyle = '#ef4444'
+    ctx.beginPath()
+    ctx.arc(headCenterX, headTopY - 2.5, 2, 0, Math.PI * 2)
+    ctx.fill()
   }
 
   ctx.restore()
@@ -275,6 +403,7 @@ export function drawBlockyDino(
 export function getRenderOptionsForDino(
   speciesId: string,
   customConfig?: CustomDinoConfig,
+  dinoOutfitId?: DinoOutfitId,
 ): DrawDinoOptions {
   if (customConfig) {
     return {
@@ -282,8 +411,9 @@ export function getRenderOptionsForDino(
       primaryColor: customConfig.primaryColor,
       secondaryColor: customConfig.secondaryColor,
       bellyColor: customConfig.bellyColor,
-      scale: 1.15,
+      scale: 1.12,
       specialFeature: customConfig.specialFeature,
+      dinoOutfitId: dinoOutfitId ?? 'none',
     }
   }
   const sp = DINO_BY_ID[speciesId] ?? DINO_BY_ID.parasaurolophus
@@ -293,6 +423,7 @@ export function getRenderOptionsForDino(
     secondaryColor: sp.secondaryColor,
     bellyColor: sp.bellyColor,
     scale: sp.sizeScale,
+    dinoOutfitId: dinoOutfitId ?? 'none',
   }
 }
 
@@ -337,18 +468,13 @@ export function drawBlockyHuman(
     : outfit
       ? outfit.primaryColor
       : (opts.shirtColor ?? '#3b82f6')
-  const trimColor = opts.isVip
-    ? '#7c3aed'
-    : outfit
-      ? outfit.accentColor
-      : '#1e3a8a'
+  const trimColor = opts.isVip ? '#7c3aed' : outfit ? outfit.accentColor : '#1e3a8a'
   const skinColor = opts.skinTone ?? '#fed7aa'
   const hairColor = opts.hairColor ?? (opts.gender === 'girl' ? '#7c2d12' : '#451a03')
 
   ctx.save()
   ctx.translate(cx, cy)
 
-  // Ground shadow
   ctx.fillStyle = opts.isVip ? 'rgba(245, 158, 11, 0.38)' : 'rgba(15, 23, 42, 0.22)'
   ctx.beginPath()
   ctx.ellipse(0, 20 * scale, 15 * scale, 6 * scale, 0, 0, Math.PI * 2)
@@ -356,7 +482,7 @@ export function drawBlockyHuman(
 
   ctx.scale(facing * scale, scale)
 
-  // Backpacks / Capes (drawn behind torso!)
+  // Backpacks / Capes
   if (acc && acc.id !== 'none') {
     if (acc.id === 'gold_cape') {
       fillRoundedBlock(ctx, -18, -11, 11, 24, 5, acc.primaryColor, {
@@ -389,7 +515,6 @@ export function drawBlockyHuman(
     bevelTop: 'rgba(255,255,255,0.25)',
     bevelBottom: 'rgba(0,0,0,0.18)',
   })
-  // Outfit trim / lab coat lapel / cyber stripe
   fillRoundedBlock(ctx, -10, 2, 20, 4.5, 2, trimColor)
   if (outfit && (outfit.id === 'labcoat' || outfit.id === 'medic' || outfit.id === 'cyber')) {
     fillRoundedBlock(ctx, -3, -11, 6, 13, 3, trimColor)
@@ -431,7 +556,7 @@ export function drawBlockyHuman(
     }
   }
 
-  // Hat cosmetics (all 10 hats!)
+  // Hat cosmetics
   if (hat) {
     if (hat.id === 'safari' || hat.id === 'fedora' || hat.id === 'cowboy') {
       const brimW = hat.id === 'cowboy' ? 32 : 28
@@ -448,8 +573,14 @@ export function drawBlockyHuman(
       fillRoundedBlock(ctx, -4, -42, 8, 6, 3, hat.accentColor)
     } else if (hat.id === 'goggles') {
       fillRoundedBlock(ctx, -11, -33, 22, 5, 2.5, hat.accentColor)
-      fillRoundedBlock(ctx, -7, -35, 8, 7, 3.5, hat.primaryColor, { stroke: '#ffffff', lineWidth: 1.2 })
-      fillRoundedBlock(ctx, 2, -35, 8, 7, 3.5, hat.primaryColor, { stroke: '#ffffff', lineWidth: 1.2 })
+      fillRoundedBlock(ctx, -7, -35, 8, 7, 3.5, hat.primaryColor, {
+        stroke: '#ffffff',
+        lineWidth: 1.2,
+      })
+      fillRoundedBlock(ctx, 2, -35, 8, 7, 3.5, hat.primaryColor, {
+        stroke: '#ffffff',
+        lineWidth: 1.2,
+      })
     } else if (hat.id === 'hardhat') {
       fillRoundedBlock(ctx, -12, -39, 24, 11, 5.5, hat.primaryColor, {
         bevelTop: 'rgba(255,255,255,0.35)',
@@ -490,7 +621,7 @@ export function drawBlockyHuman(
     ctx.fill()
   }
 
-  // Zookeeper Net in hand (angled cleanly out front!)
+  // Zookeeper Net in hand
   if (opts.netLevel && opts.netLevel >= 1) {
     const net = NET_TIERS.find((n) => n.level === opts.netLevel) ?? NET_TIERS[0]
     const swing = opts.netSwingProgress ?? 0
@@ -510,7 +641,6 @@ export function drawBlockyHuman(
 
   ctx.restore()
 
-  // Floating VIP label above head
   if (opts.isVip) {
     ctx.save()
     const bob = Math.sin(Date.now() * 0.006) * 3

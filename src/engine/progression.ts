@@ -17,6 +17,7 @@ import {
 import type {
   DinoDiet,
   EggSpeck,
+  ExhibitDecorId,
   GameSaveState,
   HatchedDino,
   RarityTier,
@@ -98,6 +99,8 @@ export function createInitialSaveState(): GameSaveState {
     unlockedAccessories: ['none'],
     unlockedDinoOutfits: ['none'],
     dinoOutfitsBySpecies: {},
+    unlockedExhibitDecor: [],
+    exhibitDecorByPit: {},
     money: 45,
     xp: 0,
     level: 1,
@@ -138,11 +141,14 @@ export function addPlayerXp(
 }
 
 /**
- * Normalized probability weights across rarity tiers for a given player level.
- * - Level 1 cannot get high tier dinos (Epic, Legendary like T-Rex, Mythic = 0%).
- * - Higher player level -> lower chance to get Common eggs.
- * - Really high player level -> Rare eggs also become less common than at mid levels.
+ * Every 10 seconds, there is a 10% base chance at Level 1 for a visitor wave to arrive,
+ * increasing by +2% on every player level up!
  */
+export function getVisitorSpawnChancePct(level: number): number {
+  const lv = Math.max(1, Math.floor(level))
+  return Math.min(95, 10 + (lv - 1) * 2)
+}
+
 export function getTierProbabilitiesForLevel(level: number): Record<RarityTier, number> {
   const lv = Math.max(1, Math.floor(level))
 
@@ -330,25 +336,75 @@ export function canDinoEatFood(diet: DinoDiet, food: FoodType): boolean {
   return food === 'meat'
 }
 
-export function isDinoFull(hunger: number): boolean {
+export function isDinoFull(hunger: number, fainted = false): boolean {
+  if (fainted) return false
   return hunger >= HUNGER_FULL_THRESHOLD
 }
 
 export function canFeedPit(dinosInPit: HatchedDino[]): boolean {
   if (dinosInPit.length === 0) return false
-  return dinosInPit.some((d) => !isDinoFull(d.hunger))
+  return dinosInPit.some((d) => d.fainted || !isDinoFull(d.hunger, d.fainted))
 }
 
 /**
- * Slower, relaxed hunger drain (~0.42/sec -> ~4 minutes from 100% down to 0%).
+ * Only non-fainted dinosaurs count as active dinos in the park for visitors!
+ */
+export function getActiveAwakeDinos(dinos: HatchedDino[]): HatchedDino[] {
+  return dinos.filter((d) => !d.fainted)
+}
+
+/**
+ * Relaxed hunger drain (~0.42/sec). When a dino's belly hits 0, it FAINTs!
+ * While fainted, revival feed progress does not drain so the player can nurse it back to 100%.
  */
 export function drainDinoHunger(dinos: HatchedDino[], deltaSeconds: number): HatchedDino[] {
   if (dinos.length === 0 || deltaSeconds <= 0) return dinos
   const drain = deltaSeconds * 0.42
-  return dinos.map((d) => ({
-    ...d,
-    hunger: Math.max(0, d.hunger - drain),
-  }))
+  return dinos.map((d) => {
+    if (d.fainted) return d
+    const nextHunger = Math.max(0, d.hunger - drain)
+    return {
+      ...d,
+      hunger: nextHunger,
+      fainted: nextHunger <= 0,
+    }
+  })
+}
+
+/**
+ * Feeds a single dino:
+ * - Normal awake dino: gains `normalAmount` (default +48) up to 100.
+ * - Fainted dino: requires EXTRA food (each feeding only restores ~45% of normal, i.e., +22 -> 5 feeds from 0% to 100%).
+ *   Once it hits 100% full, `fainted` resets to `false` and returns to normal hunger & feeding levels!
+ */
+export function feedSingleDino(
+  dino: HatchedDino,
+  normalAmount = 48,
+  nowMs = Date.now(),
+): { dino: HatchedDino; revived: boolean } {
+  if (dino.fainted) {
+    const reviveGain = Math.max(10, Math.round(normalAmount * 0.45))
+    const nextHunger = Math.min(100, dino.hunger + reviveGain)
+    const revived = nextHunger >= 100
+    return {
+      revived,
+      dino: {
+        ...dino,
+        hunger: nextHunger,
+        fainted: !revived,
+        happyUntilMs: revived ? nowMs + 28000 : dino.happyUntilMs,
+      },
+    }
+  }
+
+  return {
+    revived: false,
+    dino: {
+      ...dino,
+      hunger: Math.min(100, dino.hunger + normalAmount),
+      happyUntilMs: nowMs + 24000,
+    },
+  }
 }
 
 export function isCustomDinoLabUnlocked(
@@ -359,7 +415,6 @@ export function isCustomDinoLabUnlocked(
   return DINO_SPECIES.every((species) => unlockedSpeciesIds.includes(species.id))
 }
 
-/** Each of the 20 dinosaur species has its own dedicated enclosure spot (0..9 Herbivore, 10..19 Carnivore) */
 export function getPitIndexForSpecies(speciesId: string, isCustom = false): number {
   if (isCustom) return CUSTOM_SHOWCASE_PIT_INDEX
   return SPECIES_TO_PIT_INDEX[speciesId] ?? 0
@@ -378,7 +433,6 @@ export function isSpeciesEnclosureFull(
   return getEnclosureDinoCount(dinos, pitIdx) >= MAX_DINOS_PER_PIT
 }
 
-/** Sell value for selling a dinosaur from an enclosure or when hatching into a full 3/3 enclosure */
 export function getDinoSellPrice(speciesId: string, customTicketValue?: number): number {
   const base =
     typeof customTicketValue === 'number'
@@ -387,11 +441,11 @@ export function getDinoSellPrice(speciesId: string, customTicketValue?: number):
   return Math.max(15, Math.round(base * 4))
 }
 
-/**
- * Visitor wave size arriving every 30 seconds scales up as more unique dinosaurs are unlocked!
- */
-export function getVisitorWaveSize(unlockedSpeciesCount: number, hasAnyDinoInPark: boolean): number {
-  if (!hasAnyDinoInPark) return 0
+export function getVisitorWaveSize(
+  unlockedSpeciesCount: number,
+  hasAnyAwakeDinoInPark: boolean,
+): number {
+  if (!hasAnyAwakeDinoInPark) return 0
   const count = Math.max(1, unlockedSpeciesCount)
   if (count <= 2) return 1
   if (count <= 5) return 2
@@ -402,6 +456,7 @@ export function getVisitorWaveSize(unlockedSpeciesCount: number, hasAnyDinoInPar
 }
 
 export function getDinoTicketValue(dino: HatchedDino, nowMs: number): number {
+  if (dino.fainted) return 0
   const base = dino.customConfig
     ? dino.customConfig.ticketValue
     : (DINO_BY_ID[dino.speciesId]?.baseTicketValue ?? 6)
@@ -438,7 +493,6 @@ export function normalizeSaveState(
     }
   })
 
-  // Route every saved dino into its species' own dedicated enclosure (max 3 per enclosure)
   const rawDinos = Array.isArray(candidate.dinos) ? candidate.dinos : []
   const perPitCount = new Map<number, number>()
   const dinos: HatchedDino[] = []
@@ -447,12 +501,19 @@ export function normalizeSaveState(
     const currentCount = perPitCount.get(pitIndex) ?? 0
     if (currentCount >= MAX_DINOS_PER_PIT) continue
     perPitCount.set(pitIndex, currentCount + 1)
+    const hunger = typeof d.hunger === 'number' ? Math.max(0, Math.min(100, d.hunger)) : 75
     dinos.push({
       ...d,
       pitIndex,
-      hunger: typeof d.hunger === 'number' ? Math.max(0, Math.min(100, d.hunger)) : 75,
+      hunger,
+      fainted: typeof d.fainted === 'boolean' ? d.fainted : hunger <= 0,
     })
   }
+
+  const rawDecorMap =
+    candidate.exhibitDecorByPit && typeof candidate.exhibitDecorByPit === 'object'
+      ? (candidate.exhibitDecorByPit as Record<number, ExhibitDecorId[]>)
+      : {}
 
   return {
     ...base,
@@ -474,6 +535,10 @@ export function normalizeSaveState(
       candidate.dinoOutfitsBySpecies && typeof candidate.dinoOutfitsBySpecies === 'object'
         ? candidate.dinoOutfitsBySpecies
         : base.dinoOutfitsBySpecies,
+    unlockedExhibitDecor: Array.isArray(candidate.unlockedExhibitDecor)
+      ? candidate.unlockedExhibitDecor
+      : base.unlockedExhibitDecor,
+    exhibitDecorByPit: rawDecorMap,
     maxEggSlots,
     eggInventory: Array.isArray(candidate.eggInventory)
       ? candidate.eggInventory.slice(0, maxEggSlots)
@@ -488,7 +553,7 @@ export function normalizeSaveState(
 }
 
 export function encodeSaveBackup(state: GameSaveState): string {
-  const json = JSON.stringify({ v: 3, state })
+  const json = JSON.stringify({ v: 4, state })
   const bytes = new TextEncoder().encode(json)
   let binary = ''
   for (const b of bytes) {

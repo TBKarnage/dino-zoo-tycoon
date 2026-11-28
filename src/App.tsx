@@ -1,16 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { CharacterCreatorModal } from './components/CharacterCreatorModal'
 import { CustomDinoModal } from './components/CustomDinoModal'
+import { ExhibitDecorModal } from './components/ExhibitDecorModal'
 import { HatchWheelModal } from './components/HatchWheelModal'
 import { SettingsModal } from './components/SettingsModal'
 import { UpgradeShopModal } from './components/UpgradeShopModal'
 import { ZooWorld } from './components/ZooWorld'
 import { type AppSettings } from './config/appDefaults'
-import { DINO_BY_ID, DINO_SPECIES, MAX_DINOS_PER_PIT, RARITY_META } from './data/dinos'
+import {
+  DINO_BY_ID,
+  DINO_SPECIES,
+  MAX_DECOR_PER_PIT,
+  MAX_DINOS_PER_PIT,
+  RARITY_META,
+} from './data/dinos'
 import {
   addPlayerXp,
   createInitialSaveState,
   drainDinoHunger,
+  feedSingleDino,
   getDinoSellPrice,
   getEnclosureDinoCount,
   getPitIndexForSpecies,
@@ -20,6 +28,7 @@ import {
 import type {
   CustomDinoConfig,
   DinoSpecies,
+  ExhibitDecorId,
   GameSaveState,
   HatchedDino,
   PlayerGender,
@@ -50,6 +59,10 @@ export const App: React.FC = () => {
     tab: 'outfits' | 'hats' | 'packs' | 'dino_outfits'
     speciesId?: string
   }>({ tab: 'outfits' })
+  const [decorPitTarget, setDecorPitTarget] = useState<{
+    pitIndex: number
+    label: string
+  } | null>(null)
   const [hatchingSlotIndex, setHatchingSlotIndex] = useState<number | null>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
@@ -67,7 +80,10 @@ export const App: React.FC = () => {
   const hatchingEgg =
     hatchingSlotIndex !== null ? save.incubators[hatchingSlotIndex]?.egg ?? null : null
   const anyModalOpen =
-    !save.hasChosenCharacter || activeModal !== null || hatchingEgg !== null
+    !save.hasChosenCharacter ||
+    activeModal !== null ||
+    decorPitTarget !== null ||
+    hatchingEgg !== null
 
   // Background Incubator Timer Tick
   useEffect(() => {
@@ -96,7 +112,7 @@ export const App: React.FC = () => {
     return () => window.clearInterval(interval)
   }, [])
 
-  // Slower Dinosaur Hunger Drain Tick (every 1s while actively playing)
+  // Slower Dinosaur Hunger Drain Tick (faints at 0!)
   useEffect(() => {
     if (anyModalOpen) return
     const interval = window.setInterval(() => {
@@ -192,6 +208,61 @@ export const App: React.FC = () => {
     showToast(`🕸️ Upgraded to Level ${level} Net! Higher catch chance!`)
   }
 
+  const handleBuyExhibitDecorInShop = (decorId: ExhibitDecorId, cost: number) => {
+    setSave((prev) => {
+      if (prev.unlockedExhibitDecor.includes(decorId) || prev.money < cost) return prev
+      return {
+        ...prev,
+        money: prev.money - cost,
+        unlockedExhibitDecor: [...prev.unlockedExhibitDecor, decorId],
+      }
+    })
+    showToast('🌴 Exhibit decoration unlocked! Walk to any dino exhibit & tap Decorate!')
+  }
+
+  const handleBuyOrToggleDecorInPit = (pitIndex: number, decorId: ExhibitDecorId, cost: number) => {
+    setSave((prev) => {
+      const unlocked =
+        settings.sandboxUnlockAll || prev.unlockedExhibitDecor.includes(decorId)
+      const currentList = prev.exhibitDecorByPit[pitIndex] ?? []
+      const alreadyPlaced = currentList.includes(decorId)
+
+      if (alreadyPlaced) {
+        return {
+          ...prev,
+          exhibitDecorByPit: {
+            ...prev.exhibitDecorByPit,
+            [pitIndex]: currentList.filter((id) => id !== decorId),
+          },
+        }
+      }
+
+      if (currentList.length >= MAX_DECOR_PER_PIT) return prev
+
+      if (!unlocked) {
+        if (prev.money < cost) return prev
+        soundEngine.playCoin()
+        return {
+          ...prev,
+          money: prev.money - cost,
+          unlockedExhibitDecor: [...prev.unlockedExhibitDecor, decorId],
+          exhibitDecorByPit: {
+            ...prev.exhibitDecorByPit,
+            [pitIndex]: [...currentList, decorId],
+          },
+        }
+      }
+
+      return {
+        ...prev,
+        exhibitDecorByPit: {
+          ...prev.exhibitDecorByPit,
+          [pitIndex]: [...currentList, decorId],
+        },
+      }
+    })
+  }
+
   const handleEggCaught = useCallback((egg: SpeckledEgg) => {
     setSave((prev) => {
       if (prev.eggInventory.length >= prev.maxEggSlots) return prev
@@ -227,7 +298,6 @@ export const App: React.FC = () => {
         s.index === slotIdx ? { ...s, egg: null, startedAtMs: null, ready: false } : s,
       )
 
-      // Strict cap: if enclosure is already full (3/3), auto-sell for safety!
       if (countInPit >= MAX_DINOS_PER_PIT) {
         const sellVal = getDinoSellPrice(species.id)
         return {
@@ -247,6 +317,7 @@ export const App: React.FC = () => {
         hatchedAt: Date.now(),
         happyUntilMs: Date.now() + 20000,
         hunger: 70,
+        fainted: false,
       }
 
       return {
@@ -258,8 +329,7 @@ export const App: React.FC = () => {
         xp: xpUpdate.xp,
       }
     })
-    const wing = species.diet === 'herbivore' ? '🌿 Herbivore Valley' : '🥩 Carnivore Canyon'
-    showToast(`🦕 ${species.name} moved to its enclosure in ${wing}!`)
+    showToast(`🦕 ${species.name} moved into its enclosure!`)
   }
 
   const handleSellHatchedDino = (species: DinoSpecies, sellPrice: number) => {
@@ -338,6 +408,7 @@ export const App: React.FC = () => {
         hatchedAt: Date.now(),
         happyUntilMs: Date.now() + 25000,
         hunger: 70,
+        fainted: false,
       }
       return {
         ...prev,
@@ -345,7 +416,7 @@ export const App: React.FC = () => {
         dinos: [...prev.dinos, newDino],
       }
     })
-    showToast(`🧬 Custom Dino ${customConfig.name} added to the North Showcase!`)
+    showToast(`🧬 Custom Dino ${customConfig.name} added! Dress it in 👕 Outfits too!`)
   }
 
   const handleEarnMoneyAndXp = useCallback(
@@ -368,30 +439,38 @@ export const App: React.FC = () => {
   const handleFeedPitResult = useCallback(
     (pitIndex: number, success: boolean, amount = 48) => {
       if (!success) return
+      let anyRevived = false
       setSave((prev) => {
+        const nowMs = Date.now()
         const xpUpdate = addPlayerXp(prev.level, prev.xp, amount >= 30 ? 10 : 3)
+        const nextDinos = prev.dinos.map((d) => {
+          if (d.pitIndex !== pitIndex) return d
+          const res = feedSingleDino(d, amount, nowMs)
+          if (res.revived) anyRevived = true
+          return res.dino
+        })
         return {
           ...prev,
           level: xpUpdate.level,
           xp: xpUpdate.xp,
-          dinos: prev.dinos.map((d) =>
-            d.pitIndex === pitIndex
-              ? {
-                  ...d,
-                  hunger: Math.min(100, d.hunger + amount),
-                  happyUntilMs: Date.now() + 24000,
-                }
-              : d,
-          ),
+          dinos: nextDinos,
         }
       })
+      if (anyRevived) {
+        soundEngine.playCatchSuccess()
+        showToast('✨ Fainted dino is 100% full and back to normal!')
+      }
     },
-    [],
+    [showToast],
   )
 
-  const handleOpenDinoWardrobe = useCallback((speciesId: string) => {
-    setWardrobePreset({ tab: 'dino_outfits', speciesId })
+  const handleOpenDinoWardrobe = useCallback((dinoKey: string) => {
+    setWardrobePreset({ tab: 'dino_outfits', speciesId: dinoKey })
     setActiveModal('wardrobe')
+  }, [])
+
+  const handleOpenPitDecor = useCallback((pitIndex: number, label: string) => {
+    setDecorPitTarget({ pitIndex, label })
   }, [])
 
   const handleUpdateSettings = (nextSettings: AppSettings) => {
@@ -552,6 +631,7 @@ export const App: React.FC = () => {
           onEggCaught={handleEggCaught}
           onSellDinoFromPit={handleSellDinoFromPit}
           onOpenDinoWardrobe={handleOpenDinoWardrobe}
+          onOpenPitDecor={handleOpenPitDecor}
           onEarnMoneyAndXp={handleEarnMoneyAndXp}
           onFeedPitResult={handleFeedPitResult}
         />
@@ -586,6 +666,17 @@ export const App: React.FC = () => {
         />
       )}
 
+      {decorPitTarget && (
+        <ExhibitDecorModal
+          pitIndex={decorPitTarget.pitIndex}
+          pitLabel={decorPitTarget.label}
+          save={save}
+          sandboxUnlockAll={settings.sandboxUnlockAll}
+          onBuyOrToggleDecor={handleBuyOrToggleDecorInPit}
+          onClose={() => setDecorPitTarget(null)}
+        />
+      )}
+
       {activeModal === 'shop' && (
         <UpgradeShopModal
           save={save}
@@ -593,6 +684,7 @@ export const App: React.FC = () => {
           onBuyNetUpgrade={handleBuyNetUpgrade}
           onBuyEggBagSlot={handleBuyEggBagSlot}
           onBuyIncubator={handleBuyIncubator}
+          onBuyExhibitDecor={handleBuyExhibitDecorInShop}
           onClose={() => setActiveModal(null)}
         />
       )}

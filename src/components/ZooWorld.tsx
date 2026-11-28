@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   drawBlockyDino,
   drawBlockyHuman,
+  drawExhibitDecoration,
   drawSpeckledEgg,
   fillRoundedBlock,
   getRenderOptionsForDino,
@@ -14,7 +15,7 @@ import {
   MAX_DINOS_PER_PIT,
   NET_TIERS,
   RARITY_META,
-  VISITOR_WAVE_INTERVAL_SECONDS,
+  VISITOR_CHECK_INTERVAL_SECONDS,
 } from '../data/dinos'
 import {
   canDinoEatFood,
@@ -22,10 +23,12 @@ import {
   canFeedPit,
   generateRandomizedEggArea,
   generateWildEgg,
+  getActiveAwakeDinos,
   getCatchChancePct,
   getDinoDiet,
   getDinoSellPrice,
   getDinoTicketValue,
+  getVisitorSpawnChancePct,
   getVisitorWaveSize,
   type FoodType,
   type RandomizedEggArea,
@@ -43,7 +46,8 @@ interface ZooWorldProps {
   onTriggerHatchCutscene: (slotIndex: number) => void
   onEggCaught: (egg: SpeckledEgg) => void
   onSellDinoFromPit: (pitIndex: number) => void
-  onOpenDinoWardrobe: (speciesId: string) => void
+  onOpenDinoWardrobe: (dinoKey: string) => void
+  onOpenPitDecor: (pitIndex: number, label: string) => void
   onEarnMoneyAndXp: (
     moneyDelta: number,
     xpDelta: number,
@@ -66,7 +70,6 @@ interface PitLayout {
   viewY: number
 }
 
-// Spacious 2-Wing Dino Zoo with 10 Herbivore Enclosures (West) + 10 Carnivore Enclosures (East) + Custom Showcase!
 const PARK_W = 1920
 const PARK_H = 1660
 const LAB_W = 1020
@@ -85,7 +88,6 @@ const LAB_POD_POSITIONS = [
 
 const ROW_YS = [265, 510, 755, 1000, 1245]
 
-// 10 Herbivore Enclosures (West, 0..9) + 10 Carnivore Enclosures (East, 10..19) + Custom Showcase (20)
 const PIT_LAYOUTS: PitLayout[] = [
   // WEST WING Inner Column (0..4)
   ...ROW_YS.map((y, r) => ({
@@ -221,6 +223,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
   onEggCaught,
   onSellDinoFromPit,
   onOpenDinoWardrobe,
+  onOpenPitDecor,
   onEarnMoneyAndXp,
   onFeedPitResult,
 }) => {
@@ -233,14 +236,22 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
   const [activeCatchChance, setActiveCatchChance] = useState<number | null>(null)
   const [isCatching, setIsCatching] = useState<boolean>(false)
   const [confirmSellPit, setConfirmSellPit] = useState<number | null>(null)
-  const [nextWaveSecs, setNextWaveSecs] = useState<number>(VISITOR_WAVE_INTERVAL_SECONDS)
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const saveRef = useRef<GameSaveState>(save)
   const areaRef = useRef<'park' | 'lab' | 'egg_area'>(area)
   const modalOpenRef = useRef<boolean>(anyModalOpen)
 
-  // Player starts near the top of the Central Boulevard between West Herbivores & East Carnivores
+  // Proximity refs so the main loop NEVER resets when walking near pits/pods/eggs!
+  const nearbyIncubatorIdxRef = useRef<number | null>(null)
+  const nearbyPitIdxRef = useRef<number | null>(null)
+  const nearbyWildEggIdxRef = useRef<number | null>(null)
+
+  // Persistent 10-second visitor probability check timer (never resets while doing things!)
+  const visitorCheckAccumRef = useRef<number>(0)
+  const pendingWaveSpawnsRef = useRef<number>(0)
+  const pendingSpawnDelayRef = useRef<number>(0)
+
   const playerRef = useRef({
     x: 960,
     y: 345,
@@ -315,6 +326,8 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
       saveRef.current.level,
     )
     catchSeqRef.current = null
+    floatTextsRef.current = []
+    foodArcsRef.current = []
     setIsCatching(false)
     setCatchBanner(null)
     setActiveCatchChance(null)
@@ -331,6 +344,8 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
     soundEngine.unlock()
     soundEngine.playTap()
     catchSeqRef.current = null
+    floatTextsRef.current = []
+    foodArcsRef.current = []
     setIsCatching(false)
     setCatchBanner(null)
     setActiveCatchChance(null)
@@ -352,6 +367,8 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
   const returnToPark = useCallback(() => {
     soundEngine.playTap()
     catchSeqRef.current = null
+    floatTextsRef.current = []
+    foodArcsRef.current = []
     setIsCatching(false)
     setCatchBanner(null)
     setActiveCatchChance(null)
@@ -409,6 +426,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
       }
 
       const diet = getDinoDiet(dinosInPit[0])
+      const hadFainted = dinosInPit.some((d) => d.fainted)
       const p = playerRef.current
       const targetX = pit.x + pit.w / 2
       const targetY = pit.y + pit.h / 2
@@ -431,8 +449,12 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
           pushFloatingText(
             targetX,
             targetY - 28,
-            food === 'meat' ? '🥩 Yum! Full & Happy! +10 XP' : '🌿 Crunch! Yum! +10 XP',
-            '#4ade80',
+            hadFainted
+              ? '💖 Feeding fainted dino...'
+              : food === 'meat'
+                ? '🥩 Yum! +10 XP'
+                : '🌿 Crunch! +10 XP',
+            hadFainted ? '#fde047' : '#4ade80',
           )
           callbacksRef.current.onFeedPitResult(nearbyPitIdx, true, 48)
         } else {
@@ -476,15 +498,10 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
     }
   }, [swingNetAtNearbyEgg])
 
-  // Main simulation & rounded-blocky 2.5D render loop
+  // Single persistent simulation & render loop (NEVER resets when walking near pits/pods/eggs!)
   useEffect(() => {
     let raf = 0
     let lastMs = performance.now()
-    // 30-second Visitor Wave system!
-    let waveCountdown = VISITOR_WAVE_INTERVAL_SECONDS
-    let pendingWaveSpawns = 0
-    let pendingSpawnDelay = 0
-    let lastReportedSec = VISITOR_WAVE_INTERVAL_SECONDS
 
     const tick = (nowMs: number) => {
       const dt = Math.min(0.05, (nowMs - lastMs) / 1000)
@@ -549,7 +566,6 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
 
               if (curArea === 'park') {
                 for (const pit of PIT_LAYOUTS) {
-                  // Only collide with Custom Showcase pit if custom dinos exist
                   if (
                     pit.index === CUSTOM_SHOWCASE_PIT_INDEX &&
                     curSave.dinos.every((d) => d.pitIndex !== CUSTOM_SHOWCASE_PIT_INDEX)
@@ -582,37 +598,35 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
             }
           }
 
-          // 2. Area-specific proximity & 30-second Visitor Wave Simulation
-          const occupiedPitIndices = Array.from(new Set(curSave.dinos.map((d) => d.pitIndex)))
+          // 2. Persistent Visitor Check (Every 10s: 10% base + 2% per player level!)
+          //    Runs continuously even while doing things; ONLY counts awake (non-fainted) dinos!
+          const awakeDinos = getActiveAwakeDinos(curSave.dinos)
+          const awakePitIndices = Array.from(new Set(awakeDinos.map((d) => d.pitIndex)))
 
-          if (!modalOpenRef.current && occupiedPitIndices.length > 0) {
-            waveCountdown -= dt
-            const displaySec = Math.max(0, Math.ceil(waveCountdown))
-            if (displaySec !== lastReportedSec) {
-              lastReportedSec = displaySec
-              setNextWaveSecs(displaySec)
+          if (awakePitIndices.length > 0) {
+            visitorCheckAccumRef.current += dt
+            if (visitorCheckAccumRef.current >= VISITOR_CHECK_INTERVAL_SECONDS) {
+              visitorCheckAccumRef.current -= VISITOR_CHECK_INTERVAL_SECONDS
+              const chancePct = getVisitorSpawnChancePct(curSave.level)
+              if (Math.random() * 100 < chancePct) {
+                const waveSize = getVisitorWaveSize(
+                  curSave.unlockedSpeciesIds.length,
+                  awakePitIndices.length > 0,
+                )
+                pendingWaveSpawnsRef.current = Math.min(8, pendingWaveSpawnsRef.current + waveSize)
+              }
             }
 
-            if (waveCountdown <= 0) {
-              waveCountdown = VISITOR_WAVE_INTERVAL_SECONDS
-              const waveSize = getVisitorWaveSize(
-                curSave.unlockedSpeciesIds.length,
-                occupiedPitIndices.length > 0,
-              )
-              pendingWaveSpawns += waveSize
-              pendingSpawnDelay = 0
-            }
-
-            // Stagger wave arrivals cleanly at the South Entrance
-            if (pendingWaveSpawns > 0) {
-              pendingSpawnDelay -= dt
-              if (pendingSpawnDelay <= 0) {
-                pendingWaveSpawns -= 1
-                pendingSpawnDelay = 0.65
+            // Stagger spawned guests walking in at the South Entrance
+            if (pendingWaveSpawnsRef.current > 0) {
+              pendingSpawnDelayRef.current -= dt
+              if (pendingSpawnDelayRef.current <= 0) {
+                pendingWaveSpawnsRef.current -= 1
+                pendingSpawnDelayRef.current = 0.65
 
                 const isVip = Math.random() < 0.06
                 const hasFoodContainer = !isVip && Math.random() < 0.28
-                const shuffled = [...occupiedPitIndices].sort(() => Math.random() - 0.5)
+                const shuffled = [...awakePitIndices].sort(() => Math.random() - 0.5)
                 const visitCount = Math.min(shuffled.length, 1 + Math.floor(Math.random() * 2))
                 const queue = shuffled.slice(0, visitCount)
 
@@ -633,21 +647,131 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
                   dropCashTimer: 2.4,
                 })
 
-                if (isVip) {
+                if (isVip && curArea === 'park') {
                   soundEngine.playVipArrive()
-                  setVipBanner(
-                    '✨ VIP HIGH ROLLER arrived in the visitor wave! Pick up their pocket cash!',
-                  )
+                  setVipBanner('✨ VIP HIGH ROLLER arrived! Pick up the cash falling from their pocket!')
                   setTimeout(() => setVipBanner(null), 4500)
                 }
               }
             }
+          } else {
+            // No awake dinos in the park -> no visitors pending
+            pendingWaveSpawnsRef.current = 0
           }
 
-          if (curArea === 'park') {
-            setNearbyIncubatorIdx((prev) => (prev === null ? prev : null))
+          // Update active visitors (always keep walking even if you visit the Lab or Egg Area!)
+          const keptVisitors: VisitorEntity[] = []
+          for (const v of visitorsRef.current) {
+            if (v.isVip && v.pauseTimer <= 0 && curArea === 'park') {
+              v.dropCashTimer -= dt
+              if (v.dropCashTimer <= 0 && droppedCashRef.current.length < 12) {
+                v.dropCashTimer = 2.6 + Math.random() * 1.3
+                const billAmount = 8 + Math.floor(Math.random() * 3) * 5
+                droppedCashRef.current.push({
+                  id: `cash_${Date.now()}_${Math.random()}`,
+                  x: v.x + (Math.random() - 0.5) * 18,
+                  y: v.y + 8,
+                  amount: billAmount,
+                  bornMs: nowMs,
+                })
+              }
+            }
 
-            // Detect nearby enclosure / sign
+            if (v.pauseTimer > 0) {
+              v.pauseTimer -= dt
+              keptVisitors.push(v)
+              continue
+            }
+
+            // Skip any queued pit whose dinos all fainted!
+            while (
+              !v.leaving &&
+              v.pitQueue.length > 0 &&
+              !awakePitIndices.includes(v.pitQueue[0])
+            ) {
+              v.pitQueue.shift()
+            }
+
+            let goalX = 960
+            let goalY = PARK_H + 34
+            if (!v.leaving && v.pitQueue.length > 0) {
+              const targetPit = PIT_LAYOUTS[v.pitQueue[0]]
+              goalX = targetPit.viewX
+              goalY = targetPit.viewY
+            } else {
+              v.leaving = true
+            }
+
+            const dx = goalX - v.x
+            const dy = goalY - v.y
+            const dist = Math.hypot(dx, dy)
+            if (dist < 16) {
+              if (v.leaving) continue
+              const visitedPitIndex = v.pitQueue.shift()!
+              const awakePitDinos = curSave.dinos.filter(
+                (d) => d.pitIndex === visitedPitIndex && !d.fainted,
+              )
+              if (awakePitDinos.length > 0) {
+                const baseSum = awakePitDinos.reduce(
+                  (sum, d) => sum + getDinoTicketValue(d, Date.now()),
+                  0,
+                )
+                const mult = v.isVip ? 2.8 : v.hasFoodContainer ? 1.45 : 1.0
+                const earned = Math.max(3, Math.round(baseSum * mult))
+                const xpGain = v.isVip ? 14 : v.hasFoodContainer ? 7 : 4
+
+                if (curArea === 'park') soundEngine.playCoin(v.isVip)
+                callbacksRef.current.onEarnMoneyAndXp(earned, xpGain, true, v.isVip)
+
+                if (v.hasFoodContainer && canFeedPit(awakePitDinos)) {
+                  const pit = PIT_LAYOUTS[visitedPitIndex]
+                  const dDiet = getDinoDiet(awakePitDinos[0])
+                  if (curArea === 'park') {
+                    foodArcsRef.current.push({
+                      id: `vfood_${Date.now()}_${Math.random()}`,
+                      food: dDiet === 'carnivore' ? 'meat' : 'veggie',
+                      startX: v.x,
+                      startY: v.y - 12,
+                      endX: pit.x + pit.w / 2,
+                      endY: pit.y + pit.h / 2,
+                      bornMs: nowMs,
+                      durationMs: 420,
+                    })
+                    pushFloatingText(v.x, v.y - 42, `+$${earned} (Fed Dino!)`, '#34d399')
+                  }
+                  callbacksRef.current.onFeedPitResult(visitedPitIndex, true, 14)
+                } else if (curArea === 'park') {
+                  if (v.isVip) {
+                    pushFloatingText(v.x, v.y - 54, `💎 VIP +$${earned}!`, '#fde047')
+                  } else {
+                    pushFloatingText(v.x, v.y - 38, `+$${earned}`, '#86efac')
+                  }
+                }
+              }
+              v.facing = PIT_LAYOUTS[visitedPitIndex].section === 'herbivore' ? -1 : 1
+              v.pauseTimer = 2.6
+              if (v.pitQueue.length === 0) {
+                v.leaving = true
+              }
+              keptVisitors.push(v)
+            } else {
+              const vSpeed = v.isVip ? 105 : 92
+              v.x += (dx / dist) * vSpeed * dt
+              v.y += (dy / dist) * vSpeed * dt
+              v.facing = dx >= 0 ? 1 : -1
+              v.walkPhase += dt * 7.5
+              keptVisitors.push(v)
+            }
+          }
+          visitorsRef.current = keptVisitors
+
+          // 3. Area-specific proximity checks
+          if (curArea === 'park') {
+            if (nearbyIncubatorIdxRef.current !== null) {
+              nearbyIncubatorIdxRef.current = null
+              setNearbyIncubatorIdx(null)
+            }
+
             let foundPit: number | null = null
             let bestPitDist = 112
             for (const pit of PIT_LAYOUTS) {
@@ -670,101 +794,11 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
                 foundPit = pit.index
               }
             }
-            setNearbyPitIdx((prev) => {
-              if (prev !== foundPit) setConfirmSellPit(null)
-              return prev === foundPit ? prev : foundPit
-            })
-
-            // Update active visitors strolling through the zoo
-            const keptVisitors: VisitorEntity[] = []
-            for (const v of visitorsRef.current) {
-              if (v.isVip && v.pauseTimer <= 0) {
-                v.dropCashTimer -= dt
-                if (v.dropCashTimer <= 0 && droppedCashRef.current.length < 12) {
-                  v.dropCashTimer = 2.6 + Math.random() * 1.3
-                  const billAmount = 8 + Math.floor(Math.random() * 3) * 5
-                  droppedCashRef.current.push({
-                    id: `cash_${Date.now()}_${Math.random()}`,
-                    x: v.x + (Math.random() - 0.5) * 18,
-                    y: v.y + 8,
-                    amount: billAmount,
-                    bornMs: nowMs,
-                  })
-                }
-              }
-
-              if (v.pauseTimer > 0) {
-                v.pauseTimer -= dt
-                keptVisitors.push(v)
-                continue
-              }
-
-              let goalX = 960
-              let goalY = PARK_H + 34
-              if (!v.leaving && v.pitQueue.length > 0) {
-                const targetPit = PIT_LAYOUTS[v.pitQueue[0]]
-                goalX = targetPit.viewX
-                goalY = targetPit.viewY
-              } else {
-                v.leaving = true
-              }
-
-              const dx = goalX - v.x
-              const dy = goalY - v.y
-              const dist = Math.hypot(dx, dy)
-              if (dist < 16) {
-                if (v.leaving) continue
-                const visitedPitIndex = v.pitQueue.shift()!
-                const pitDinos = curSave.dinos.filter((d) => d.pitIndex === visitedPitIndex)
-                if (pitDinos.length > 0) {
-                  const baseSum = pitDinos.reduce(
-                    (sum, d) => sum + getDinoTicketValue(d, Date.now()),
-                    0,
-                  )
-                  const mult = v.isVip ? 2.8 : v.hasFoodContainer ? 1.45 : 1.0
-                  const earned = Math.max(3, Math.round(baseSum * mult))
-                  const xpGain = v.isVip ? 14 : v.hasFoodContainer ? 7 : 4
-
-                  soundEngine.playCoin(v.isVip)
-                  callbacksRef.current.onEarnMoneyAndXp(earned, xpGain, true, v.isVip)
-
-                  if (v.hasFoodContainer && canFeedPit(pitDinos)) {
-                    const pit = PIT_LAYOUTS[visitedPitIndex]
-                    const dDiet = getDinoDiet(pitDinos[0])
-                    foodArcsRef.current.push({
-                      id: `vfood_${Date.now()}_${Math.random()}`,
-                      food: dDiet === 'carnivore' ? 'meat' : 'veggie',
-                      startX: v.x,
-                      startY: v.y - 12,
-                      endX: pit.x + pit.w / 2,
-                      endY: pit.y + pit.h / 2,
-                      bornMs: nowMs,
-                      durationMs: 420,
-                    })
-                    callbacksRef.current.onFeedPitResult(visitedPitIndex, true, 14)
-                    pushFloatingText(v.x, v.y - 42, `+$${earned} (Fed Dino!)`, '#34d399')
-                  } else if (v.isVip) {
-                    pushFloatingText(v.x, v.y - 54, `💎 VIP +$${earned}!`, '#fde047')
-                  } else {
-                    pushFloatingText(v.x, v.y - 38, `+$${earned}`, '#86efac')
-                  }
-                }
-                v.facing = PIT_LAYOUTS[visitedPitIndex].section === 'herbivore' ? -1 : 1
-                v.pauseTimer = 2.6
-                if (v.pitQueue.length === 0) {
-                  v.leaving = true
-                }
-                keptVisitors.push(v)
-              } else {
-                const vSpeed = v.isVip ? 105 : 92
-                v.x += (dx / dist) * vSpeed * dt
-                v.y += (dy / dist) * vSpeed * dt
-                v.facing = dx >= 0 ? 1 : -1
-                v.walkPhase += dt * 7.5
-                keptVisitors.push(v)
-              }
+            if (nearbyPitIdxRef.current !== foundPit) {
+              nearbyPitIdxRef.current = foundPit
+              setConfirmSellPit(null)
+              setNearbyPitIdx(foundPit)
             }
-            visitorsRef.current = keptVisitors
 
             // Pick up dropped VIP pocket cash
             const remainingCash: DroppedCash[] = []
@@ -780,7 +814,10 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
             }
             droppedCashRef.current = remainingCash
           } else if (curArea === 'lab') {
-            setNearbyPitIdx((prev) => (prev === null ? prev : null))
+            if (nearbyPitIdxRef.current !== null) {
+              nearbyPitIdxRef.current = null
+              setNearbyPitIdx(null)
+            }
 
             let foundInc: number | null = null
             let bestIncDist = 92
@@ -794,7 +831,10 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
                 foundInc = incPos.index
               }
             }
-            setNearbyIncubatorIdx((prev) => (prev === foundInc ? prev : foundInc))
+            if (nearbyIncubatorIdxRef.current !== foundInc) {
+              nearbyIncubatorIdxRef.current = foundInc
+              setNearbyIncubatorIdx(foundInc)
+            }
 
             if (
               foundInc !== null &&
@@ -809,8 +849,14 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
             }
           } else {
             // WILD EGG AREA
-            setNearbyPitIdx((prev) => (prev === null ? prev : null))
-            setNearbyIncubatorIdx((prev) => (prev === null ? prev : null))
+            if (nearbyPitIdxRef.current !== null) {
+              nearbyPitIdxRef.current = null
+              setNearbyPitIdx(null)
+            }
+            if (nearbyIncubatorIdxRef.current !== null) {
+              nearbyIncubatorIdxRef.current = null
+              setNearbyIncubatorIdx(null)
+            }
 
             let closestEggIdx: number | null = null
             let bestEggDist = 104
@@ -821,14 +867,17 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
                 closestEggIdx = node.spotIndex
               }
             }
-            setNearbyWildEggIdx((prev) => (prev === closestEggIdx ? prev : closestEggIdx))
-            if (closestEggIdx !== null && !catchSeqRef.current) {
-              const node = wildAreaRef.current.eggs.find((n) => n.spotIndex === closestEggIdx)
-              if (node) {
-                setActiveCatchChance(getCatchChancePct(node.egg.hiddenSpeciesId, curSave.netLevel))
+            if (nearbyWildEggIdxRef.current !== closestEggIdx) {
+              nearbyWildEggIdxRef.current = closestEggIdx
+              setNearbyWildEggIdx(closestEggIdx)
+              if (closestEggIdx !== null && !catchSeqRef.current) {
+                const node = wildAreaRef.current.eggs.find((n) => n.spotIndex === closestEggIdx)
+                setActiveCatchChance(
+                  node ? getCatchChancePct(node.egg.hiddenSpeciesId, curSave.netLevel) : null,
+                )
+              } else if (!catchSeqRef.current) {
+                setActiveCatchChance(null)
               }
-            } else if (!catchSeqRef.current) {
-              setActiveCatchChance(null)
             }
 
             const seq = catchSeqRef.current
@@ -880,7 +929,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
             }
           }
 
-          // 3. Smooth camera follow
+          // 4. Smooth camera follow
           const halfViewW = cssW / 2
           const halfViewH = cssH / 2
           let desiredCamX = playerRef.current.x
@@ -901,7 +950,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
           const camLeft = cameraRef.current.x - halfViewW
           const camTop = cameraRef.current.y - halfViewH
 
-          // 4. Render World
+          // 5. Render World
           ctx.save()
           ctx.scale(dpr, dpr)
           ctx.fillStyle =
@@ -922,10 +971,16 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
               playerRef.current,
               visitorsRef.current,
               droppedCashRef.current,
-              nearbyPitIdx,
+              nearbyPitIdxRef.current,
             )
           } else if (curArea === 'lab') {
-            drawHatcheryLabWorld(ctx, nowMs, curSave, playerRef.current, nearbyIncubatorIdx)
+            drawHatcheryLabWorld(
+              ctx,
+              nowMs,
+              curSave,
+              playerRef.current,
+              nearbyIncubatorIdxRef.current,
+            )
           } else {
             drawEggAreaWorld(
               ctx,
@@ -934,7 +989,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
               playerRef.current,
               wildAreaRef.current,
               catchSeqRef.current,
-              nearbyWildEggIdx,
+              nearbyWildEggIdxRef.current,
             )
           }
 
@@ -989,7 +1044,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
 
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [nearbyIncubatorIdx, nearbyPitIdx, nearbyWildEggIdx, pushFloatingText])
+  }, [pushFloatingText])
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (modalOpenRef.current || catchSeqRef.current) return
@@ -1022,6 +1077,10 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
   }, [area, nearbyPitIdx, save.dinos])
 
   const nearbyPitCanFeed = useMemo(() => canFeedPit(nearbyPitDinos), [nearbyPitDinos])
+  const nearbyPitHasFainted = useMemo(
+    () => nearbyPitDinos.some((d) => d.fainted),
+    [nearbyPitDinos],
+  )
 
   const avgHunger = useMemo(() => {
     if (nearbyPitDinos.length === 0) return 100
@@ -1034,7 +1093,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
     if (!signLeadDino) return null
     if (signLeadDino.customConfig) {
       return {
-        speciesId: signLeadDino.speciesId,
+        dinoKey: signLeadDino.customConfig.id,
         name: signLeadDino.customConfig.name,
         fact: signLeadDino.customConfig.fact,
         diet: signLeadDino.customConfig.diet,
@@ -1047,7 +1106,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
     const sp = DINO_BY_ID[signLeadDino.speciesId]
     if (!sp) return null
     return {
-      speciesId: sp.id,
+      dinoKey: sp.id,
       name: sp.name,
       fact: sp.fact,
       diet: sp.diet,
@@ -1059,7 +1118,6 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
   }, [signLeadDino])
 
   const eggSlotsFull = !canEnterEggArea(save.eggInventory.length, save.maxEggSlots)
-  const waveSizeNow = getVisitorWaveSize(save.unlockedSpeciesIds.length, save.dinos.length > 0)
 
   return (
     <div className="zoo-world-container">
@@ -1069,17 +1127,6 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
         className="zoo-canvas"
         onPointerDown={handleCanvasPointerDown}
       />
-
-      {/* Area Pill + 30s Visitor Wave Countdown */}
-      <div className="area-badge-pill" id="current-area-badge">
-        {area === 'park'
-          ? save.dinos.length > 0
-            ? `🏞️ Dino Zoo • 🚌 ${waveSizeNow} Guest${waveSizeNow > 1 ? 's' : ''} in ${nextWaveSecs}s`
-            : '🏞️ Dino Zoo (10 Herbivores West | 10 Carnivores East)'
-          : area === 'lab'
-            ? '🧪 Off-Site Hatchery Incubator Lab'
-            : '🌿 Randomized Wild Egg Grounds'}
-      </div>
 
       {/* TOP ALERT: Egg Ready to Hatch! */}
       {readySlot && (
@@ -1119,7 +1166,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
         </div>
       )}
 
-      {/* Exhibit Sign Popup — Shows Dino Details OR "Sorry, we haven't found this dino yet!" */}
+      {/* Exhibit Sign Popup — Shows Dino Info + Fainted/Hunger Meter OR "Sorry, we haven't found this dino yet!" */}
       {area === 'park' && nearbyPlotConfig && (
         <div className="exhibit-sign-popup" id="exhibit-sign-card">
           <div className="sign-header-row">
@@ -1145,20 +1192,30 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
                 </span>
               </div>
               <div className="sign-hunger-row" id="exhibit-hunger-readout">
-                <span className="hunger-label">
-                  {avgHunger >= HUNGER_FULL_THRESHOLD
-                    ? '😋 Full (100%)'
-                    : avgHunger < 35
-                      ? `🍽️ Hungry! (${avgHunger}%)`
-                      : `🍽️ Hunger (${avgHunger}%)`}
+                <span
+                  className="hunger-label"
+                  style={nearbyPitHasFainted ? { color: '#be123c' } : undefined}
+                >
+                  {nearbyPitHasFainted
+                    ? `😵 FAINTED! Feed to 100% (${avgHunger}%)`
+                    : avgHunger >= HUNGER_FULL_THRESHOLD
+                      ? '😋 Full (100%)'
+                      : avgHunger < 35
+                        ? `🍽️ Hungry! (${avgHunger}%)`
+                        : `🍽️ Hunger (${avgHunger}%)`}
                 </span>
                 <div className="hunger-bar-track">
                   <div
                     className="hunger-bar-fill"
                     style={{
                       width: `${Math.min(100, Math.max(4, avgHunger))}%`,
-                      backgroundColor:
-                        avgHunger >= 70 ? '#22c55e' : avgHunger >= 35 ? '#f59e0b' : '#ef4444',
+                      backgroundColor: nearbyPitHasFainted
+                        ? '#e11d48'
+                        : avgHunger >= 70
+                          ? '#22c55e'
+                          : avgHunger >= 35
+                            ? '#f59e0b'
+                            : '#ef4444',
                     }}
                   />
                 </div>
@@ -1182,20 +1239,31 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
         />
 
         <div className="action-cluster-right">
-          {/* Park: Occupied Exhibit Actions (Feed + Dress Dino + Sell 1 Dino) */}
+          {/* Park: Occupied Exhibit Actions (Decorate + Dress Dino + Sell + Feed) */}
           {area === 'park' && nearbyPitDinos.length > 0 && signInfo && nearbyPitIdx !== null && (
             <>
               <div className="feed-btn-pair">
+                <button
+                  id="btn-decorate-pit"
+                  type="button"
+                  className="world-action-btn veggie"
+                  onClick={() => {
+                    soundEngine.playTap()
+                    onOpenPitDecor(nearbyPitIdx, signInfo.name)
+                  }}
+                >
+                  🌴 Decorate
+                </button>
                 <button
                   id="btn-dress-pit-dino"
                   type="button"
                   className="world-action-btn primary"
                   onClick={() => {
                     soundEngine.playTap()
-                    onOpenDinoWardrobe(signInfo.speciesId)
+                    onOpenDinoWardrobe(signInfo.dinoKey)
                   }}
                 >
-                  🎀 Dress Dino
+                  🎀 Dress
                 </button>
                 <button
                   id="btn-sell-pit-dino"
@@ -1213,8 +1281,8 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
                   }}
                 >
                   {confirmSellPit === nearbyPitIdx
-                    ? `⚠️ Tap Again to Sell (+$${signInfo.sellPrice})`
-                    : `💰 Sell 1 (+$${signInfo.sellPrice})`}
+                    ? `⚠️ Confirm (+$${signInfo.sellPrice})`
+                    : `💰 Sell (+$${signInfo.sellPrice})`}
                 </button>
               </div>
 
@@ -1227,7 +1295,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
                       className="world-action-btn veggie"
                       onClick={() => handleFeedNearbyPit('veggie')}
                     >
-                      🌿 Toss Veggies
+                      🌿 {nearbyPitHasFainted ? 'Revive (Veggies)' : 'Toss Veggies'}
                     </button>
                     <button
                       id="btn-feed-meat"
@@ -1235,7 +1303,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
                       className="world-action-btn meat"
                       onClick={() => handleFeedNearbyPit('meat')}
                     >
-                      🥩 Toss Meat
+                      🥩 {nearbyPitHasFainted ? 'Revive (Meat)' : 'Toss Meat'}
                     </button>
                   </>
                 ) : (
@@ -1301,7 +1369,7 @@ export const ZooWorld: React.FC<ZooWorldProps> = ({
             </button>
           )}
 
-          {/* Travel Buttons (Lab is a separate destination accessed by clicking this button!) */}
+          {/* Travel Buttons */}
           <div className="travel-btn-row">
             {area !== 'lab' && (
               <button
@@ -1363,44 +1431,26 @@ function drawParkWorld(
     lineWidth: 6,
   })
 
-  // WEST WING: HERBIVORE VALLEY (10 Free Enclosures)
+  // WEST WING ground (clean visual theme, no wing title text!)
   fillRoundedBlock(ctx, 42, 195, 822, 1345, 34, '#40916c', {
     stroke: '#1b4332',
     lineWidth: 4,
   })
-  fillRoundedBlock(ctx, 275, 210, 355, 34, 14, '#065f46', {
-    stroke: '#6ee7b7',
-    lineWidth: 2.5,
-  })
-  ctx.fillStyle = '#ecfdf5'
-  ctx.font = '900 14px system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText('🌿 WEST WING — HERBIVORE VALLEY (10)', 452, 232)
 
-  // EAST WING: CARNIVORE CANYON (10 Free Enclosures)
+  // EAST WING ground (clean visual theme, no wing title text!)
   fillRoundedBlock(ctx, 1056, 195, 822, 1345, 34, '#b45309', {
     stroke: '#78350f',
     lineWidth: 4,
   })
-  fillRoundedBlock(ctx, 1290, 210, 355, 34, 14, '#7f1d1d', {
-    stroke: '#fca5a5',
-    lineWidth: 2.5,
-  })
-  ctx.fillStyle = '#fef2f2'
-  ctx.font = '900 14px system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText('🥩 EAST WING — CARNIVORE CANYON (10)', 1468, 232)
 
   // Grand Stone Pathways & Central Boulevard
   fillRoundedBlock(ctx, 872, 200, 176, PARK_H - 226, 26, '#f5f5f4')
-  // West Wing Aisles
   fillRoundedBlock(ctx, 405, 260, 120, 1185, 22, '#e7e5e4')
   fillRoundedBlock(ctx, 415, 1430, 475, 76, 22, '#e7e5e4')
-  // East Wing Aisles
   fillRoundedBlock(ctx, 1395, 260, 120, 1185, 22, '#fde68a')
   fillRoundedBlock(ctx, 1030, 1430, 475, 76, 22, '#fde68a')
 
-  // North Welcome Fountain Plaza (Lab is now a completely separate location via button!)
+  // North Welcome Fountain Plaza (no guide text!)
   const hasCustomDinos = save.dinos.some((d) => d.pitIndex === CUSTOM_SHOWCASE_PIT_INDEX)
   if (!hasCustomDinos) {
     fillRoundedBlock(ctx, 795, 58, 330, 136, 30, '#e2e8f0', {
@@ -1408,24 +1458,12 @@ function drawParkWorld(
       stroke: '#94a3b8',
       lineWidth: 3,
     })
-    // Rounded-blocky Dino Fountain
     fillRoundedBlock(ctx, 878, 86, 164, 72, 24, '#38bdf8', {
       stroke: '#0284c7',
       lineWidth: 3,
     })
     fillRoundedBlock(ctx, 934, 102, 52, 40, 16, '#bae6fd')
-    ctx.fillStyle = '#0f172a'
-    ctx.font = '900 13px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('🦕 DINO ZOO PLAZA ⛲', 960, 77)
   }
-
-  // Central Wayfinding Signpost
-  fillRoundedBlock(ctx, 892, 212, 136, 30, 10, '#fef3c7', { stroke: '#92400e', lineWidth: 2 })
-  ctx.fillStyle = '#78350f'
-  ctx.font = '800 11px system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText('← 🌿 Herbs | Carns 🥩 →', 960, 231)
 
   // Park Welcome Arch at South Entrance
   fillRoundedBlock(ctx, 865, PARK_H - 50, 190, 28, 12, '#92400e', { bevelTop: '#b45309' })
@@ -1434,7 +1472,7 @@ function drawParkWorld(
   ctx.textAlign = 'center'
   ctx.fillText('🦕 DINO ZOO ENTRANCE 🎟️', 960, PARK_H - 32)
 
-  // Draw all 20 Dedicated Enclosures (10 West + 10 East) + Custom Showcase if occupied!
+  // Draw all 20 Enclosures (+ Custom Showcase if occupied) with FULL 4-SIDED FENCES!
   for (const pit of PIT_LAYOUTS) {
     if (pit.index === CUSTOM_SHOWCASE_PIT_INDEX && !hasCustomDinos) {
       continue
@@ -1481,19 +1519,33 @@ function drawParkWorld(
       bevelTop: 'rgba(255,255,255,0.35)',
     })
 
-    // Draw Dinosaurs (up to 3) roaming inside with their equipped Dino Outfits + Hunger Bars!
+    // Draw Placed Exhibit Decorations inside the pit!
+    const placedDecor = save.exhibitDecorByPit[pit.index] ?? []
+    const decorAnchors = [
+      [pit.x + 38, pit.y + 44],
+      [pit.x + pit.w - 42, pit.y + 44],
+      [pit.x + 38, pit.y + pit.h - 28],
+      [pit.x + pit.w / 2, pit.y + 40],
+    ]
+    placedDecor.slice(0, 4).forEach((decorId, dIdx) => {
+      const [dx, dy] = decorAnchors[dIdx]
+      drawExhibitDecoration(ctx, dx, dy, decorId, nowMs)
+    })
+
+    // Draw Dinosaurs (up to 3) roaming or FAINTED inside the enclosure!
     pitDinos.forEach((dino, idx) => {
       const phase = nowMs * 0.0015 + idx * 2.1 + pit.index
-      const roamX =
-        pit.x +
-        58 +
-        ((idx + 0.5) * (pit.w - 115)) / Math.max(1, pitDinos.length) +
-        Math.sin(phase) * 18
-      const roamY = pit.y + 72 + (idx % 2) * 26 + Math.cos(phase * 1.3) * 9
-      const facing: 1 | -1 = Math.cos(phase) >= 0 ? 1 : -1
-      const isHappy = dino.happyUntilMs > Date.now()
-      const outfitKey = dino.customConfig ? 'custom' : dino.speciesId
-      const dinoOutfit = save.dinoOutfitsBySpecies[outfitKey] ?? 'none'
+      const baseX = pit.x + 58 + ((idx + 0.5) * (pit.w - 115)) / Math.max(1, pitDinos.length)
+      const baseY = pit.y + 76 + (idx % 2) * 24
+      const roamX = dino.fainted ? baseX : baseX + Math.sin(phase) * 18
+      const roamY = dino.fainted ? baseY : baseY + Math.cos(phase * 1.3) * 9
+      const facing: 1 | -1 = dino.fainted ? 1 : Math.cos(phase) >= 0 ? 1 : -1
+      const isHappy = !dino.fainted && dino.happyUntilMs > Date.now()
+      const outfitKey = dino.customConfig ? dino.customConfig.id : dino.speciesId
+      const dinoOutfit =
+        save.dinoOutfitsBySpecies[outfitKey] ??
+        (dino.customConfig ? save.dinoOutfitsBySpecies.custom : undefined) ??
+        'none'
       const rOpts = getRenderOptionsForDino(dino.speciesId, dino.customConfig, dinoOutfit)
 
       drawBlockyDino(ctx, roamX, roamY, {
@@ -1502,14 +1554,15 @@ function drawParkWorld(
         facing,
         walkPhase: nowMs * 0.006 + idx,
         happyBounce: isHappy ? Math.abs(Math.sin(nowMs * 0.01)) * 6 : 0,
+        fainted: dino.fainted,
       })
 
-      // Mini Hunger Bar
-      const barW = 34
+      // Hunger / Revival Progress Bar
+      const barW = 36
       const barX = roamX - barW / 2
       const barY = roamY - 42
       const hPct = Math.max(0, Math.min(1, dino.hunger / 100))
-      fillRoundedBlock(ctx, barX, barY, barW, 6, 3, 'rgba(15,23,42,0.7)')
+      fillRoundedBlock(ctx, barX, barY, barW, 6, 3, 'rgba(15,23,42,0.75)')
       fillRoundedBlock(
         ctx,
         barX + 1,
@@ -1517,10 +1570,25 @@ function drawParkWorld(
         Math.max(3, (barW - 2) * hPct),
         4,
         2,
-        hPct >= 0.7 ? '#4ade80' : hPct >= 0.35 ? '#fbbf24' : '#ef4444',
+        dino.fainted
+          ? '#fb7185'
+          : hPct >= 0.7
+            ? '#4ade80'
+            : hPct >= 0.35
+              ? '#fbbf24'
+              : '#ef4444',
       )
 
-      if (dino.hunger < 38) {
+      if (dino.fainted) {
+        const bob = Math.sin(nowMs * 0.008) * 2
+        ctx.font = '900 12px system-ui, sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillStyle = '#fef08a'
+        ctx.strokeStyle = '#881337'
+        ctx.lineWidth = 3
+        ctx.strokeText('💫 FAINTED', roamX, barY - 5 + bob)
+        ctx.fillText('💫 FAINTED', roamX, barY - 5 + bob)
+      } else if (dino.hunger < 38) {
         const diet = getDinoDiet(dino)
         const bob = Math.sin(nowMs * 0.008) * 2.5
         ctx.font = '700 13px system-ui, sans-serif'
@@ -1534,28 +1602,39 @@ function drawParkWorld(
       }
     })
 
-    if (pitDinos.length === 0) {
-      ctx.fillStyle = 'rgba(255,255,255,0.62)'
-      ctx.font = '800 12px system-ui, sans-serif'
-      ctx.textAlign = 'center'
-      ctx.fillText('??? Not Found Yet', pit.x + pit.w / 2, pit.y + pit.h / 2 + 8)
-    }
-
-    // Rounded Fence Posts & Rails
+    // FULL 4-SIDED ROUNDED FENCES (Top, Bottom, Left, AND Right!)
     const postColor = isCustom ? '#f59e0b' : isHerb ? '#d97706' : '#64748b'
     const railColor = isCustom ? '#fde047' : isHerb ? '#fbbf24' : '#cbd5e1'
-    for (let px = pit.x + 6; px <= pit.x + pit.w - 14; px += 46) {
+
+    // Horizontal top & bottom rails
+    fillRoundedBlock(ctx, pit.x - 2, pit.y - 5, pit.w + 4, 5, 2.5, railColor)
+    fillRoundedBlock(ctx, pit.x - 2, pit.y + pit.h - 1, pit.w + 4, 5, 2.5, railColor)
+    // Vertical left & right rails
+    fillRoundedBlock(ctx, pit.x - 5, pit.y - 4, 5, pit.h + 8, 2.5, railColor)
+    fillRoundedBlock(ctx, pit.x + pit.w, pit.y - 4, 5, pit.h + 8, 2.5, railColor)
+
+    // Top & bottom fence posts
+    for (let px = pit.x - 4; px <= pit.x + pit.w - 4; px += 44) {
       fillRoundedBlock(ctx, px, pit.y - 10, 10, 16, 4, postColor, {
         stroke: '#1e293b',
         lineWidth: 1.4,
       })
-      fillRoundedBlock(ctx, px, pit.y + pit.h - 8, 10, 16, 4, postColor, {
+      fillRoundedBlock(ctx, px, pit.y + pit.h - 7, 10, 16, 4, postColor, {
         stroke: '#1e293b',
         lineWidth: 1.4,
       })
     }
-    fillRoundedBlock(ctx, pit.x + 4, pit.y - 5, pit.w - 8, 5, 2.5, railColor)
-    fillRoundedBlock(ctx, pit.x + 4, pit.y + pit.h - 2, pit.w - 8, 5, 2.5, railColor)
+    // Left & right vertical fence posts
+    for (let py = pit.y + 28; py <= pit.y + pit.h - 32; py += 42) {
+      fillRoundedBlock(ctx, pit.x - 8, py, 10, 14, 4, postColor, {
+        stroke: '#1e293b',
+        lineWidth: 1.4,
+      })
+      fillRoundedBlock(ctx, pit.x + pit.w - 2, py, 10, 14, 4, postColor, {
+        stroke: '#1e293b',
+        lineWidth: 1.4,
+      })
+    }
 
     // Exhibit Signpost
     fillRoundedBlock(ctx, pit.signX - 3, pit.signY - 4, 6, 18, 3, '#78350f')
@@ -1642,6 +1721,7 @@ function drawHatcheryLabWorld(
     }
   }
 
+  // Clean Science Console Wall (visual DNA bars & amber cylinders, zero top title text!)
   fillRoundedBlock(ctx, 56, 42, LAB_W - 112, 86, 18, '#1e293b', { bevelBottom: '#0f172a' })
   const pulse = 0.78 + Math.sin(nowMs * 0.004) * 0.22
   for (const cx of [140, 880]) {
@@ -1649,20 +1729,22 @@ function drawHatcheryLabWorld(
       stroke: '#38bdf8',
       lineWidth: 3,
     })
-    ctx.fillStyle = '#78350f'
-    ctx.font = '900 18px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('🧬', cx, 92)
   }
 
+  // Animated DNA Waveform Monitor (clean visual graphic, no text!)
   fillRoundedBlock(ctx, 315, 54, 390, 56, 14, '#0f172a', { stroke: '#38bdf8', lineWidth: 2.5 })
-  ctx.fillStyle = '#38bdf8'
-  ctx.font = '900 15px system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText('🧪 DINO GENETICS & INCUBATOR LAB', LAB_W / 2, 79)
-  ctx.fillStyle = '#94a3b8'
-  ctx.font = '700 11px system-ui, sans-serif'
-  ctx.fillText('Walk up to a glowing pod to warm or hatch your speckled eggs!', LAB_W / 2, 98)
+  for (let i = 0; i < 16; i++) {
+    const barH = 12 + Math.abs(Math.sin(nowMs * 0.004 + i * 0.55)) * 28
+    fillRoundedBlock(
+      ctx,
+      336 + i * 22,
+      82 - barH / 2,
+      12,
+      barH,
+      5,
+      i % 2 === 0 ? '#38bdf8' : '#34d399',
+    )
+  }
 
   for (const wx of [84, 886]) {
     fillRoundedBlock(ctx, wx - 16, 255, 50, 175, 14, '#cbd5e1', { stroke: '#64748b', lineWidth: 2 })
@@ -1766,6 +1848,7 @@ function drawEggAreaWorld(
 ): void {
   const { biome, eggs, props } = wildArea
 
+  // Clean Wild Clearing (no top title text!)
   fillRoundedBlock(ctx, 20, 20, EGG_AREA_W - 40, EGG_AREA_H - 40, 38, biome.outerColor, {
     stroke: biome.borderColor,
     lineWidth: 6,
@@ -1837,11 +1920,6 @@ function drawEggAreaWorld(
       )
     }
   }
-
-  ctx.fillStyle = '#ecfdf5'
-  ctx.font = '800 14px system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText(`🌿 ${biome.name.toUpperCase()} — Randomized Wild Eggs!`, EGG_AREA_W / 2, 50)
 
   const netTier = NET_TIERS.find((n) => n.level === save.netLevel) ?? NET_TIERS[0]
 

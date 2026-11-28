@@ -1,7 +1,17 @@
 import React, { useState } from 'react'
-import { DINO_SPECIES, EGG_BAG_UPGRADES, NET_TIERS, RARITY_META } from '../data/dinos'
-import { getCatchChancePct, getTierProbabilitiesForLevel } from '../engine/progression'
-import type { GameSaveState, RarityTier } from '../types/game'
+import {
+  DINO_SPECIES,
+  EGG_BAG_UPGRADES,
+  EXHIBIT_DECORATIONS,
+  NET_TIERS,
+  RARITY_META,
+} from '../data/dinos'
+import {
+  getCatchChancePct,
+  getTierProbabilitiesForLevel,
+  getVisitorSpawnChancePct,
+} from '../engine/progression'
+import type { ExhibitDecorId, GameSaveState, RarityTier } from '../types/game'
 import { soundEngine } from '../utils/sound'
 
 interface UpgradeShopModalProps {
@@ -10,6 +20,7 @@ interface UpgradeShopModalProps {
   onBuyNetUpgrade: (level: number, cost: number) => void
   onBuyEggBagSlot: (newMaxSlots: number, cost: number) => void
   onBuyIncubator: (slotIndex: number, cost: number) => void
+  onBuyExhibitDecor: (decorId: ExhibitDecorId, cost: number) => void
   onClose: () => void
 }
 
@@ -19,10 +30,12 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
   onBuyNetUpgrade,
   onBuyEggBagSlot,
   onBuyIncubator,
+  onBuyExhibitDecor,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'gear' | 'incubators' | 'dinopedia'>('gear')
+  const [tab, setTab] = useState<'gear' | 'decor' | 'incubators' | 'dinopedia'>('gear')
   const levelOdds = getTierProbabilitiesForLevel(save.level)
+  const guestChancePct = getVisitorSpawnChancePct(save.level)
 
   return (
     <div className="modal-backdrop" id="modal-shop">
@@ -31,7 +44,7 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
           <div>
             <h2 className="modal-title">🏪 Dino Zoo Shop &amp; Dinopedia</h2>
             <p className="modal-subtitle">
-              Upgrade nets &amp; egg slots (up to 5), unlock Lab Incubators, and track all 20 dinos!
+              Upgrade nets &amp; egg slots, unlock Exhibit Decor &amp; Lab Pods, and track all 20 dinos!
             </p>
           </div>
           <div className="header-right-cluster">
@@ -53,6 +66,17 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
             }}
           >
             🕸️ Nets &amp; Egg Bag
+          </button>
+          <button
+            id="tab-shop-decor"
+            type="button"
+            className={`tab-btn ${tab === 'decor' ? 'active' : ''}`}
+            onClick={() => {
+              soundEngine.playTap()
+              setTab('decor')
+            }}
+          >
+            🌴 Exhibit Decor
           </button>
           <button
             id="tab-shop-incubators"
@@ -174,6 +198,48 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
             </div>
           )}
 
+          {tab === 'decor' && (
+            <div className="shop-list">
+              <div className="shop-section-heading">
+                🌴 Unlockable Exhibit Items (Walk up to any unlocked dino exhibit &amp; tap Decorate!)
+              </div>
+              {EXHIBIT_DECORATIONS.map((item) => {
+                const owned = sandboxUnlockAll || save.unlockedExhibitDecor.includes(item.id)
+                const canAfford = save.money >= item.cost
+                return (
+                  <div key={item.id} className={`shop-row ${owned ? 'current-tier' : ''}`}>
+                    <div
+                      className="net-swatch"
+                      style={{ backgroundColor: '#dcfce7', borderColor: '#16a34a' }}
+                    >
+                      {item.badge}
+                    </div>
+                    <div className="shop-row-info">
+                      <div className="shop-row-title">{item.name}</div>
+                      <div className="shop-row-desc">{item.description}</div>
+                    </div>
+                    {owned ? (
+                      <span className="status-badge owned">Unlocked ✓</span>
+                    ) : (
+                      <button
+                        id={`btn-shop-decor-${item.id}`}
+                        type="button"
+                        className="buy-btn"
+                        disabled={!canAfford}
+                        onClick={() => {
+                          soundEngine.playCoin()
+                          onBuyExhibitDecor(item.id, item.cost)
+                        }}
+                      >
+                        Buy ${item.cost}
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
           {tab === 'incubators' && (
             <div className="shop-list">
               <div className="shop-section-heading">🧪 Off-Site Hatchery Lab Incubator Pods</div>
@@ -226,7 +292,10 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
           {tab === 'dinopedia' && (
             <div className="dinopedia-section">
               <div className="odds-banner">
-                <strong>🎯 Your Level {save.level} Wild Egg Odds:</strong>{' '}
+                <strong>🎯 Level {save.level} Odds:</strong>{' '}
+                <span className="odds-chip" style={{ borderColor: '#10b981' }}>
+                  Guest Arrival (every 10s): {guestChancePct}%
+                </span>
                 {(['common', 'rare', 'epic', 'legendary', 'mythic'] as RarityTier[]).map((tier) => (
                   <span
                     key={tier}
@@ -258,7 +327,7 @@ export const UpgradeShopModal: React.FC<UpgradeShopModalProps> = ({
                       <div className="dino-dex-name">{unlocked ? sp.name : '??? Mystery Dino'}</div>
                       <div className="dino-dex-sub">
                         {unlocked
-                          ? `${sp.diet === 'herbivore' ? '🌿 Herbivore Valley' : '🥩 Carnivore Canyon'} • $${sp.baseTicketValue}/visit`
+                          ? `${sp.diet === 'herbivore' ? '🌿 Herbivore' : '🥩 Carnivore'} • $${sp.baseTicketValue}/visit`
                           : 'Hatch this species to reveal its name & cool fact!'}
                       </div>
                       {unlocked && <p className="dino-dex-fact">{sp.fact}</p>}

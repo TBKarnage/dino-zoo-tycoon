@@ -37,6 +37,16 @@ export type DinoOutfitId =
   | 'crown'
   | 'super_cape'
 
+export type ExhibitDecorId =
+  | 'palm_tree'
+  | 'flowers'
+  | 'mini_volcano'
+  | 'amber_fossil'
+  | 'bouncy_ball'
+  | 'waterfall'
+  | 'stone_arch'
+  | 'gold_trophy'
+
 export interface DinoSpecies {
   id: string
   name: string
@@ -106,8 +116,10 @@ export interface HatchedDino {
   pitIndex: number
   hatchedAt: number
   happyUntilMs: number
-  /** 0 = very hungry, 100 = completely full */
+  /** 0 = empty belly, 100 = completely full */
   hunger: number
+  /** True when belly reached 0; requires extra food to reach 100% and wake back up */
+  fainted: boolean
 }
 
 export type PlayerGender = 'boy' | 'girl'
@@ -166,7 +178,6 @@ export interface NetTier {
 export interface ExhibitPlotConfig {
   index: number
   section: DinoDiet | 'custom'
-  /** Dedicated dinosaur species ID assigned to this enclosure (null for custom showcase) */
   speciesId: string | null
   name: string
 }
@@ -188,9 +199,12 @@ export interface GameSaveState {
   unlockedHats: CosmeticHatId[]
   unlockedOutfits: CosmeticOutfitId[]
   unlockedAccessories: CosmeticAccessoryId[]
-  /** Unlocked Dino Outfits & equipped outfit per speciesId (or 'custom') */
   unlockedDinoOutfits: DinoOutfitId[]
+  /** Equipped dino outfit keyed by speciesId OR customConfig.id */
   dinoOutfitsBySpecies: Record<string, DinoOutfitId>
+  /** Unlocked exhibit decorations & placed decorations per pitIndex */
+  unlockedExhibitDecor: ExhibitDecorId[]
+  exhibitDecorByPit: Record<number, ExhibitDecorId[]>
   money: number
   xp: number
   level: number

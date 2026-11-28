@@ -263,7 +263,7 @@ body,
 /* TOP ALERTS & POPUPS */
 .top-alert-banner {
   position: absolute;
-  top: 44px;
+  top: 12px;
   left: 12px;
   padding: 8px 14px;
   border-radius: 15px;

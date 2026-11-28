@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   drawBlockyDino,
   drawBlockyHuman,
@@ -17,6 +17,7 @@ import type {
   CosmeticAccessoryId,
   CosmeticHatId,
   CosmeticOutfitId,
+  CustomDinoConfig,
   DinoOutfitId,
   GameSaveState,
   PlayerGender,
@@ -54,11 +55,19 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
     initialTab,
   )
 
-  const defaultSpecies =
-    initialDinoSpeciesId ?? save.unlockedSpeciesIds[0] ?? DINO_SPECIES[4].id
-  const [selectedDinoId, setSelectedDinoId] = useState<string>(defaultSpecies)
+  const defaultDinoKey =
+    initialDinoSpeciesId ??
+    save.customDinos[0]?.id ??
+    save.unlockedSpeciesIds[0] ??
+    DINO_SPECIES[4].id
+  const [selectedDinoKey, setSelectedDinoKey] = useState<string>(defaultDinoKey)
   const [previewDinoOutfit, setPreviewDinoOutfit] = useState<DinoOutfitId>(
-    save.dinoOutfitsBySpecies[defaultSpecies] ?? 'none',
+    save.dinoOutfitsBySpecies[defaultDinoKey] ?? 'none',
+  )
+
+  const selectedCustomConfig: CustomDinoConfig | undefined = useMemo(
+    () => save.customDinos.find((c) => c.id === selectedDinoKey),
+    [save.customDinos, selectedDinoKey],
   )
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -78,7 +87,11 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
 
           const phase = performance.now() * 0.005
           if (wardrobeTab === 'dino_outfits' && mode === 'wardrobe') {
-            const opts = getRenderOptionsForDino(selectedDinoId, undefined, previewDinoOutfit)
+            const opts = getRenderOptionsForDino(
+              selectedCustomConfig ? 'parasaurolophus' : selectedDinoKey,
+              selectedCustomConfig,
+              previewDinoOutfit,
+            )
             drawBlockyDino(ctx, canvas.width / 2, 108, {
               ...opts,
               scale: (opts.scale ?? 1) * 1.55,
@@ -107,7 +120,8 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
   }, [
     mode,
     wardrobeTab,
-    selectedDinoId,
+    selectedDinoKey,
+    selectedCustomConfig,
     previewDinoOutfit,
     previewGender,
     previewSkin,
@@ -198,7 +212,7 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
       onUpdateWardrobe({
         dinoOutfitsBySpecies: {
           ...save.dinoOutfitsBySpecies,
-          [selectedDinoId]: outfitId,
+          [selectedDinoKey]: outfitId,
         },
       })
     } else if (save.money >= cost) {
@@ -208,7 +222,7 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
         unlockedDinoOutfits: [...save.unlockedDinoOutfits, outfitId],
         dinoOutfitsBySpecies: {
           ...save.dinoOutfitsBySpecies,
-          [selectedDinoId]: outfitId,
+          [selectedDinoKey]: outfitId,
         },
       })
     }
@@ -218,14 +232,20 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
     const owned = sandboxUnlockAll || save.unlockedDinoOutfits.includes(previewDinoOutfit)
     if (!owned) return
     soundEngine.playCatchSuccess()
-    const nextMap: Record<string, DinoOutfitId> = { ...save.dinoOutfitsBySpecies, custom: previewDinoOutfit }
+    const nextMap: Record<string, DinoOutfitId> = {
+      ...save.dinoOutfitsBySpecies,
+      custom: previewDinoOutfit,
+    }
     for (const sp of DINO_SPECIES) {
       nextMap[sp.id] = previewDinoOutfit
+    }
+    for (const custom of save.customDinos) {
+      nextMap[custom.id] = previewDinoOutfit
     }
     onUpdateWardrobe({ dinoOutfitsBySpecies: nextMap })
   }
 
-  const equippedForSelectedDino = save.dinoOutfitsBySpecies[selectedDinoId] ?? 'none'
+  const equippedForSelectedDino = save.dinoOutfitsBySpecies[selectedDinoKey] ?? 'none'
 
   return (
     <div className="modal-backdrop" id="modal-character">
@@ -240,7 +260,7 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
             <p className="modal-subtitle">
               {mode === 'initial'
                 ? 'Customize your rounded-blocky zookeeper before entering your Dino Zoo!'
-                : 'Style your zookeeper AND dress up your dinosaurs in fun outfits!'}
+                : 'Style your zookeeper AND dress up all regular & custom dinosaurs!'}
             </p>
           </div>
           {mode === 'wardrobe' && onClose && (
@@ -259,25 +279,36 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
           <div className="character-gender-col">
             {wardrobeTab === 'dino_outfits' && mode === 'wardrobe' ? (
               <>
-                <span className="section-mini-label">Choose Dinosaur to Dress</span>
+                <span className="section-mini-label">Choose Regular or Custom Dino</span>
                 <select
                   id="select-dino-dress-species"
                   className="text-input"
-                  value={selectedDinoId}
+                  value={selectedDinoKey}
                   onChange={(e) => {
-                    const nextId = e.target.value
-                    setSelectedDinoId(nextId)
-                    setPreviewDinoOutfit(save.dinoOutfitsBySpecies[nextId] ?? 'none')
+                    const nextKey = e.target.value
+                    setSelectedDinoKey(nextKey)
+                    setPreviewDinoOutfit(save.dinoOutfitsBySpecies[nextKey] ?? 'none')
                   }}
                 >
-                  {DINO_SPECIES.map((sp) => (
-                    <option key={sp.id} value={sp.id}>
-                      {sp.diet === 'herbivore' ? '🌿' : '🥩'} {sp.name}
-                    </option>
-                  ))}
+                  {save.customDinos.length > 0 && (
+                    <optgroup label="🧬 Your Custom Dinos">
+                      {save.customDinos.map((cd) => (
+                        <option key={cd.id} value={cd.id}>
+                          🧬 {cd.name} (Custom)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="🦕 Regular Dinosaurs">
+                    {DINO_SPECIES.map((sp) => (
+                      <option key={sp.id} value={sp.id}>
+                        {sp.diet === 'herbivore' ? '🌿' : '🥩'} {sp.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
                 <p className="starter-tip">
-                  Tap any Dino Outfit below to preview live on your dinosaur! Unlocked outfits can be worn by any dino!
+                  Tap any Dino Outfit below to preview live on your regular or custom dinosaur!
                 </p>
                 {(sandboxUnlockAll || save.unlockedDinoOutfits.includes(previewDinoOutfit)) && (
                   <button
@@ -346,8 +377,7 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
 
                 {mode === 'initial' && (
                   <p className="starter-tip">
-                    Every one of the <strong>20 dinosaurs</strong> has its own enclosure across{' '}
-                    <strong>Herbivore Valley</strong> &amp; <strong>Carnivore Canyon</strong>!
+                    Catch wild speckled eggs, hatch <strong>20 rounded-blocky dinos</strong> in your Lab, keep them fed so they don&apos;t faint, and dress them up!
                   </p>
                 )}
               </>

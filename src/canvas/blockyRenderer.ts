@@ -14,6 +14,7 @@ import type {
   DinoOutfitId,
   DinoSpecialFeature,
   EggSpeck,
+  ExhibitDecorId,
   PlayerGender,
 } from '../types/game'
 
@@ -77,6 +78,7 @@ export interface DrawDinoOptions {
   shadowOnly?: boolean
   specialFeature?: DinoSpecialFeature
   dinoOutfitId?: DinoOutfitId
+  fainted?: boolean
 }
 
 export function drawBlockyDino(
@@ -87,8 +89,9 @@ export function drawBlockyDino(
 ): void {
   const scale = opts.scale ?? 1
   const facing = opts.facing ?? 1
-  const walk = opts.walkPhase ?? 0
-  const bounce = opts.happyBounce ?? 0
+  const fainted = Boolean(opts.fainted) && !opts.shadowOnly
+  const walk = fainted ? 0 : (opts.walkPhase ?? 0)
+  const bounce = fainted ? 0 : (opts.happyBounce ?? 0)
   const shadow = Boolean(opts.shadowOnly)
   const outfit = shadow ? 'none' : (opts.dinoOutfitId ?? 'none')
 
@@ -104,11 +107,15 @@ export function drawBlockyDino(
   if (!shadow) {
     ctx.fillStyle = 'rgba(15, 23, 42, 0.22)'
     ctx.beginPath()
-    ctx.ellipse(0, 22 * scale + bounce * 0.6, 24 * scale, 8 * scale, 0, 0, Math.PI * 2)
+    ctx.ellipse(0, 22 * scale + bounce * 0.6, (fainted ? 28 : 24) * scale, 8 * scale, 0, 0, Math.PI * 2)
     ctx.fill()
   }
 
   ctx.scale(facing * scale, scale)
+  if (fainted) {
+    ctx.translate(0, 12)
+    ctx.rotate(-Math.PI * 0.48)
+  }
 
   const legSwing = Math.sin(walk) * 3.8
   const frame = opts.frame
@@ -775,3 +782,82 @@ export function drawSpeckledEgg(
 
   ctx.restore()
 }
+
+export function drawExhibitDecoration(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  decorId: ExhibitDecorId,
+  nowMs: number,
+): void {
+  ctx.save()
+  ctx.translate(cx, cy)
+
+  if (decorId === 'palm_tree') {
+    fillRoundedBlock(ctx, -4, -14, 8, 22, 4, '#92400e')
+    fillRoundedBlock(ctx, -18, -24, 18, 10, 5, '#16a34a', { bevelTop: '#4ade80' })
+    fillRoundedBlock(ctx, 0, -24, 18, 10, 5, '#15803d', { bevelTop: '#4ade80' })
+    fillRoundedBlock(ctx, -10, -30, 20, 10, 5, '#22c55e', { bevelTop: '#86efac' })
+  } else if (decorId === 'flowers') {
+    fillRoundedBlock(ctx, -14, -3, 28, 10, 5, '#15803d')
+    const petals = [
+      [-8, -5, '#f43f5e'],
+      [0, -8, '#facc15'],
+      [8, -4, '#ec4899'],
+    ] as const
+    for (const [px, py, col] of petals) {
+      ctx.fillStyle = col
+      ctx.beginPath()
+      ctx.arc(px, py, 4.5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#ffffff'
+      ctx.beginPath()
+      ctx.arc(px, py, 1.6, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  } else if (decorId === 'mini_volcano') {
+    fillRoundedBlock(ctx, -16, -6, 32, 16, 8, '#57534e', { bevelBottom: '#292524' })
+    fillRoundedBlock(ctx, -11, -16, 22, 14, 6, '#78716c')
+    const glow = 0.75 + Math.sin(nowMs * 0.007) * 0.25
+    fillRoundedBlock(ctx, -7, -18, 14, 7, 3.5, `rgba(249, 115, 22, ${glow})`)
+    ctx.fillStyle = '#fde047'
+    ctx.beginPath()
+    ctx.arc(Math.sin(nowMs * 0.005) * 3, -22 - ((nowMs * 0.015) % 8), 2.3, 0, Math.PI * 2)
+    ctx.fill()
+  } else if (decorId === 'amber_fossil') {
+    fillRoundedBlock(ctx, -12, -16, 24, 24, 9, '#f59e0b', {
+      bevelTop: '#fde68a',
+      stroke: '#92400e',
+      lineWidth: 2,
+    })
+    fillRoundedBlock(ctx, -6, -9, 12, 10, 4, '#fef3c7')
+  } else if (decorId === 'bouncy_ball') {
+    const bounce = Math.abs(Math.sin(nowMs * 0.005)) * 5
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.2)'
+    ctx.beginPath()
+    ctx.ellipse(0, 7, 10, 4, 0, 0, Math.PI * 2)
+    ctx.fill()
+    fillRoundedBlock(ctx, -10, -13 - bounce, 20, 20, 10, '#ef4444', {
+      bevelTop: 'rgba(255,255,255,0.35)',
+    })
+    fillRoundedBlock(ctx, -10, -6 - bounce, 20, 6, 3, '#fde047')
+  } else if (decorId === 'waterfall') {
+    fillRoundedBlock(ctx, -16, -18, 32, 26, 9, '#64748b', { bevelTop: '#94a3b8' })
+    fillRoundedBlock(ctx, -7, -16, 14, 24, 5, '#38bdf8')
+    fillRoundedBlock(ctx, -12, 3, 24, 9, 4.5, '#7dd3fc')
+  } else if (decorId === 'stone_arch') {
+    fillRoundedBlock(ctx, -16, -18, 9, 26, 4, '#78716c')
+    fillRoundedBlock(ctx, 7, -18, 9, 26, 4, '#78716c')
+    fillRoundedBlock(ctx, -18, -22, 36, 10, 5, '#a8a29e', { bevelTop: '#22c55e' })
+  } else if (decorId === 'gold_trophy') {
+    fillRoundedBlock(ctx, -10, 0, 20, 8, 4, '#92400e')
+    fillRoundedBlock(ctx, -8, -18, 16, 18, 7, '#fbbf24', {
+      bevelTop: '#fef08a',
+      stroke: '#b45309',
+      lineWidth: 1.5,
+    })
+  }
+
+  ctx.restore()
+}
+

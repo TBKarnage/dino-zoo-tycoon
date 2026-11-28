@@ -439,8 +439,34 @@ export const SPECIES_TO_PIT_INDEX: Record<string, number> = Object.fromEntries(
 
 export const CUSTOM_SHOWCASE_PIT_INDEX = 20
 export const MAX_DINOS_PER_PIT = 3
+export const MAX_DECOR_PER_PIT = 4
 export const HUNGER_FULL_THRESHOLD = 95
-export const VISITOR_WAVE_INTERVAL_SECONDS = 30
+export const VISITOR_CHECK_INTERVAL_SECONDS = 10
+
+export const EXHIBIT_DECORATIONS: {
+  id:
+    | 'palm_tree'
+    | 'flowers'
+    | 'mini_volcano'
+    | 'amber_fossil'
+    | 'bouncy_ball'
+    | 'waterfall'
+    | 'stone_arch'
+    | 'gold_trophy'
+  name: string
+  cost: number
+  badge: string
+  description: string
+}[] = [
+  { id: 'palm_tree', name: 'Lush Palm Tree', cost: 40, badge: '🌴', description: 'Shady tropical palm for the exhibit' },
+  { id: 'flowers', name: 'Dino Flower Patch', cost: 55, badge: '🌺', description: 'Bright blooming prehistoric flowers' },
+  { id: 'mini_volcano', name: 'Mini Bubble Volcano', cost: 95, badge: '🌋', description: 'Cute bubbling toy volcano rock' },
+  { id: 'amber_fossil', name: 'Glowing Amber Fossil', cost: 120, badge: '🦴', description: 'Prehistoric amber sculpture' },
+  { id: 'bouncy_ball', name: 'Dino Bouncy Ball', cost: 150, badge: '⚽', description: 'Playful giant ball for dinos' },
+  { id: 'waterfall', name: 'Sparkling Waterfall', cost: 200, badge: '💧', description: 'Refreshing rocky waterfall cascade' },
+  { id: 'stone_arch', name: 'Mossy Stone Arch', cost: 260, badge: '🏰', description: 'Ancient rounded cave archway' },
+  { id: 'gold_trophy', name: 'Golden Dino Statue', cost: 380, badge: '🏆', description: 'Gleaming gold zoo award statue' },
+]
 
 export const EGG_SPECK_PALETTE = [
   '#ef4444',

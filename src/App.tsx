@@ -3,6 +3,7 @@ import { CharacterCreatorModal } from './components/CharacterCreatorModal'
 import { CustomDinoModal } from './components/CustomDinoModal'
 import { ExhibitDecorModal } from './components/ExhibitDecorModal'
 import { HatchWheelModal } from './components/HatchWheelModal'
+import { HowToPlayModal } from './components/HowToPlayModal'
 import { SettingsModal } from './components/SettingsModal'
 import { UpgradeShopModal } from './components/UpgradeShopModal'
 import { ZooWorld } from './components/ZooWorld'
@@ -53,7 +54,7 @@ export const App: React.FC = () => {
   })
 
   const [activeModal, setActiveModal] = useState<
-    null | 'wardrobe' | 'shop' | 'custom_lab' | 'settings'
+    null | 'wardrobe' | 'shop' | 'custom_lab' | 'settings' | 'help'
   >(null)
   const [wardrobePreset, setWardrobePreset] = useState<{
     tab: 'outfits' | 'hats' | 'packs' | 'dino_outfits'
@@ -606,6 +607,19 @@ export const App: React.FC = () => {
           </button>
 
           <button
+            id="btn-open-help"
+            type="button"
+            className="hud-icon-btn"
+            aria-label="How to Play"
+            onClick={() => {
+              soundEngine.playTap()
+              setActiveModal('help')
+            }}
+          >
+            ❓ <span className="btn-label-desktop">Help</span>
+          </button>
+
+          <button
             id="btn-open-settings"
             type="button"
             className="hud-gear-btn"
@@ -703,9 +717,12 @@ export const App: React.FC = () => {
           onUpdateSettings={handleUpdateSettings}
           onRestoreSave={handleRestoreSave}
           onResetGame={handleResetGame}
+          onOpenHelp={() => setActiveModal('help')}
           onClose={() => setActiveModal(null)}
         />
       )}
+
+      {activeModal === 'help' && <HowToPlayModal onClose={() => setActiveModal(null)} />}
 
       {hatchingEgg && (
         <HatchWheelModal

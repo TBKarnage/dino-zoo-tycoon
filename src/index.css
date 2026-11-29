@@ -1514,8 +1514,156 @@ body,
   padding-top: 2px;
 }
 
+/* HOW TO PLAY MODAL */
+.help-modal-card {
+  width: min(640px, 100%);
+}
+
+.help-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.help-controls-banner {
+  background: #f0f9ff;
+  border: 2.5px solid #7dd3fc;
+  border-radius: 18px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.help-controls-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #0369a1;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.help-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.help-control-chip {
+  background: #ffffff;
+  border: 2px solid #bae6fd;
+  border-radius: 14px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.help-control-chip > span {
+  font-size: 20px;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+
+.help-control-chip strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.help-control-chip p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 700;
+  color: #475569;
+}
+
+.help-step-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  border-radius: 18px;
+  padding: 11px 13px;
+  border: 2.5px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.help-step-card.step-egg {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.help-step-card.step-lab {
+  background: #f0f9ff;
+  border-color: #7dd3fc;
+}
+
+.help-step-card.step-feed {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.help-step-card.step-cash {
+  background: #fefce8;
+  border-color: #fde047;
+}
+
+.help-step-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: #1b4332;
+  color: #fef08a;
+  font-size: 15px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 3px 0 #0b1911;
+}
+
+.help-step-body h3,
+.help-tip-card h4 {
+  margin: 0 0 3px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.help-step-body p,
+.help-tip-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: #334155;
+}
+
+.help-tip-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  background: #f8fafc;
+  border: 2px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 11px 13px;
+}
+
+.help-tip-icon {
+  font-size: 24px;
+  line-height: 1;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 /* RESPONSIVE COMPACT LAYOUT FOR PHONES (430x900) */
 @media (max-width: 680px) {
+  .help-controls-grid {
+    grid-template-columns: 1fr;
+  }
   .btn-label-desktop,
   .egg-dots {
     display: none;

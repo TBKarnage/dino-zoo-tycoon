@@ -12,6 +12,7 @@ interface SettingsModalProps {
   onUpdateSettings: (next: AppSettings) => void
   onRestoreSave: (restored: GameSaveState) => void
   onResetGame: () => void
+  onOpenHelp?: () => void
   onClose: () => void
 }
 
@@ -45,6 +46,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateSettings,
   onRestoreSave,
   onResetGame,
+  onOpenHelp,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<'general' | 'feedback' | 'parent'>('general')
@@ -261,6 +263,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {settings.sandboxUnlockAll ? 'ON' : 'OFF'}
                 </button>
               </div>
+
+              {onOpenHelp && (
+                <div className="setting-toggle-row">
+                  <div>
+                    <strong>📖 How to Play</strong>
+                    <p>View controls, egg catching, hatching, and dino care instructions</p>
+                  </div>
+                  <button
+                    id="btn-settings-open-help"
+                    type="button"
+                    className="secondary-action-btn"
+                    onClick={() => {
+                      soundEngine.playTap()
+                      onOpenHelp()
+                    }}
+                  >
+                    Open Guide
+                  </button>
+                </div>
+              )}
 
               <div className="settings-panel-box">
                 <h3>💾 Save Backup & Restore</h3>

@@ -17,6 +17,7 @@ import type {
   ExhibitDecorId,
   PlayerGender,
 } from '../types/game'
+import { drawCustomPlayer } from './playerRenderer'
 
 export function fillRoundedBlock(
   ctx: CanvasRenderingContext2D,
@@ -457,6 +458,23 @@ export function drawBlockyHuman(
   cy: number,
   opts: DrawHumanOptions,
 ): void {
+  if (!opts.isVip && !opts.hasFoodContainer && !opts.shirtColor) {
+    drawCustomPlayer(ctx, cx, cy, {
+      gender: opts.gender,
+      skinTone: opts.skinTone,
+      hairColor: opts.hairColor,
+      hatId: opts.hatId,
+      outfitId: opts.outfitId,
+      accessoryId: opts.accessoryId,
+      walkPhase: opts.walkPhase,
+      facing: opts.facing,
+      scale: opts.scale,
+      netLevel: opts.netLevel,
+      netSwingProgress: opts.netSwingProgress,
+    })
+    return
+  }
+
   const scale = opts.scale ?? 1
   const facing = opts.facing ?? 1
   const walk = opts.walkPhase ?? 0

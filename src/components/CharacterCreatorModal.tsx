@@ -4,6 +4,7 @@ import {
   drawBlockyHuman,
   getRenderOptionsForDino,
 } from '../canvas/blockyRenderer'
+import { drawCustomPlayer } from '../canvas/playerRenderer'
 import {
   COSMETIC_ACCESSORIES,
   COSMETIC_HATS,
@@ -23,6 +24,78 @@ import type {
   PlayerGender,
 } from '../types/game'
 import { soundEngine } from '../utils/sound'
+
+interface CosmeticThumbCanvasProps {
+  kind: 'outfit' | 'hat' | 'pack'
+  gender: PlayerGender
+  skinTone: string
+  hairColor: string
+  hatId: CosmeticHatId
+  outfitId: CosmeticOutfitId
+  accessoryId: CosmeticAccessoryId
+}
+
+const CosmeticThumbCanvas: React.FC<CosmeticThumbCanvasProps> = ({
+  kind,
+  gender,
+  skinTone,
+  hairColor,
+  hatId,
+  outfitId,
+  accessoryId,
+}) => {
+  const ref = useRef<HTMLCanvasElement | null>(null)
+
+  useEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+    if (kind === 'hat') {
+      drawCustomPlayer(ctx, 44, 92, {
+        gender,
+        skinTone,
+        hairColor,
+        hatId,
+        outfitId,
+        accessoryId: 'none',
+        scale: 1.55,
+      })
+    } else if (kind === 'pack') {
+      drawCustomPlayer(ctx, 52, 62, {
+        gender,
+        skinTone,
+        hairColor,
+        hatId,
+        outfitId,
+        accessoryId,
+        scale: 1.25,
+      })
+    } else {
+      drawCustomPlayer(ctx, 44, 58, {
+        gender,
+        skinTone,
+        hairColor,
+        hatId,
+        outfitId,
+        accessoryId: 'none',
+        scale: 1.15,
+      })
+    }
+  }, [kind, gender, skinTone, hairColor, hatId, outfitId, accessoryId])
+
+  return (
+    <canvas
+      ref={ref}
+      width={88}
+      height={88}
+      className="cosmetic-thumb-canvas"
+      style={{ width: 44, height: 44 }}
+    />
+  )
+}
 
 interface CharacterCreatorModalProps {
   mode: 'initial' | 'wardrobe'
@@ -438,7 +511,15 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
                         className={`cosmetic-card ${equipped ? 'equipped' : ''} ${previewing ? 'previewing' : ''}`}
                         onClick={() => handleOutfitAction(outfit.id, outfit.cost)}
                       >
-                        <span className="cosmetic-emoji">{outfit.badge}</span>
+                        <CosmeticThumbCanvas
+                          kind="outfit"
+                          gender={previewGender}
+                          skinTone={previewSkin}
+                          hairColor={previewHair}
+                          hatId={previewHat}
+                          outfitId={outfit.id}
+                          accessoryId={previewAcc}
+                        />
                         <span className="cosmetic-name">{outfit.name}</span>
                         <span className={`cosmetic-tag ${owned ? 'owned' : canAfford ? 'buyable' : 'locked'}`}>
                           {equipped ? 'Equipped ✓' : owned ? 'Equip' : `$${outfit.cost}`}
@@ -464,7 +545,15 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
                         className={`cosmetic-card ${equipped ? 'equipped' : ''} ${previewing ? 'previewing' : ''}`}
                         onClick={() => handleHatAction(hat.id, hat.cost)}
                       >
-                        <span className="cosmetic-emoji">{hat.badge}</span>
+                        <CosmeticThumbCanvas
+                          kind="hat"
+                          gender={previewGender}
+                          skinTone={previewSkin}
+                          hairColor={previewHair}
+                          hatId={hat.id}
+                          outfitId={previewOutfit}
+                          accessoryId={previewAcc}
+                        />
                         <span className="cosmetic-name">{hat.name}</span>
                         <span className={`cosmetic-tag ${owned ? 'owned' : canAfford ? 'buyable' : 'locked'}`}>
                           {equipped ? 'Equipped ✓' : owned ? 'Equip' : `$${hat.cost}`}
@@ -490,7 +579,15 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
                         className={`cosmetic-card ${equipped ? 'equipped' : ''} ${previewing ? 'previewing' : ''}`}
                         onClick={() => handleAccessoryAction(acc.id, acc.cost)}
                       >
-                        <span className="cosmetic-emoji">{acc.badge}</span>
+                        <CosmeticThumbCanvas
+                          kind="pack"
+                          gender={previewGender}
+                          skinTone={previewSkin}
+                          hairColor={previewHair}
+                          hatId={previewHat}
+                          outfitId={previewOutfit}
+                          accessoryId={acc.id}
+                        />
                         <span className="cosmetic-name">{acc.name}</span>
                         <span className={`cosmetic-tag ${owned ? 'owned' : canAfford ? 'buyable' : 'locked'}`}>
                           {equipped ? 'Equipped ✓' : owned ? 'Equip' : `$${acc.cost}`}
